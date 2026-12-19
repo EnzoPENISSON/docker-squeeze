@@ -1,3 +1,6 @@
+# BUILD-FROM-SOURCE version: needs this repo checked out, and runs for real.
+# To install from the prebuilt image (NAS, any server), use deploy/docker-compose.yml.
+#
 # Runs docker-squeeze itself. It needs the HOST's cgroup tree (writable) and the
 # Docker socket, so it is privileged -- review this before deploying.
 services:
