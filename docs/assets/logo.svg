@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="128" height="128" role="img" aria-label="docker-squeeze logo">
+<title>docker-squeeze</title>
+<defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#2370cd"/><stop offset="1" stop-color="#0e3d7e"/></linearGradient></defs>
+<rect width="64" height="64" rx="14" fill="url(#g)"/>
+<rect x="20" y="17" width="24" height="30" rx="3" fill="#ffffff"/>
+<g stroke="#2370cd" stroke-width="2" stroke-linecap="round"><line x1="26" y1="22" x2="26" y2="42"/><line x1="32" y1="22" x2="32" y2="42"/><line x1="38" y1="22" x2="38" y2="42"/></g>
+<g fill="#00d4a8"><path d="M5,25 L14,32 L5,39 Z"/><path d="M59,25 L50,32 L59,39 Z"/></g>
+</svg>
