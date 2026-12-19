@@ -18,6 +18,7 @@ Proactive memory reclaim for Docker containers (a Senpai/TMO-style loop for plai
 ## Rules
 - Stdlib only, Python 3.8+. No runtime dependencies.
 - Never set limits (memory.high/max) from the loop: only one-shot `memory.reclaim` writes, so the worst case is a stall, never an OOM kill.
+- Two back-off signals: PSI pressure >= target, and refaults (memory.stat workingset_refault_anon+file, in pages) >= refault_target (0.5) of the bytes freed over the last refault_window (50) ticks, judged only once >= 1 MiB was freed in the window. Refaults are always counted for metrics; refault_target=0 only disables the decision. Missing counters (kernel < 5.9) = feature off. Added 2026-12-19 after the NAS run showed reclaim/refault churn that PSI never saw.
 
 - Repo security (2026-12-19): rulesets block force-push/deletion of `main` and moving/deleting `v*` tags (fix a bad release with a NEW tag). Actions are pinned to commit SHAs and the base image by digest: Dependabot opens PRs to update them (review major bumps before merging). Secret scanning + push protection, CodeQL (python, actions), private vulnerability reporting are on. See SECURITY.md.
 - Releases: bump `pyproject.toml`, `docker_squeeze/__init__.py`, the image tag in `deploy/docker-compose.yml`, README and `docs/index.html` + `docs/fr/index.html`, then push a `vX.Y.Z` tag and `gh release create`.

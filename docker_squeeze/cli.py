@@ -52,6 +52,8 @@ def cmd_run(a):
         max_step=parse_size(a.max_step),
         min_memory=parse_size(a.min_memory),
         hold_off=a.hold_off,
+        refault_target=a.refault_target,
+        refault_window=a.refault_window,
         dry_run=a.dry_run,
     )
     store = None if a.no_record else Store(a.db)
@@ -156,6 +158,10 @@ def build_parser():
     r.add_argument("--min-memory", default="16M", help="never squeeze a container below this")
     r.add_argument("--hold-off", type=int, default=10,
                    help="intervals to wait after a backoff before reclaiming again (default 10, 0 = off)")
+    r.add_argument("--refault-target", type=float, default=0.5,
+                   help="back off when this share of the freed memory comes back (refaults); default 0.5, 0 = off")
+    r.add_argument("--refault-window", type=int, default=50,
+                   help="intervals over which freed and refaulted memory are compared (default 50 = 5 min)")
     r.add_argument("--db", default=DEFAULT_DB)
     r.add_argument("--no-record", action="store_true", help="don't store samples for the advisor")
     r.add_argument("--sample-every", type=float, default=60.0)

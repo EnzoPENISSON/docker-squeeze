@@ -32,6 +32,14 @@ def render(snapshots):
               "# TYPE squeeze_backoffs_total counter"]
     for s in rows:
         lines.append(f"squeeze_backoffs_total{{{lbl(s)}}} {s['backoffs']}")
+    lines += ["# HELP squeeze_refaulted_bytes_total evicted memory the container needed again (workingset refaults)",
+              "# TYPE squeeze_refaulted_bytes_total counter"]
+    for s in rows:
+        lines.append(f"squeeze_refaulted_bytes_total{{{lbl(s)}}} {s.get('refaulted_total', 0)}")
+    lines += ["# HELP squeeze_refault_ratio share of recently freed memory that came back",
+              "# TYPE squeeze_refault_ratio gauge"]
+    for s in rows:
+        lines.append(f"squeeze_refault_ratio{{{lbl(s)}}} {s.get('refault_ratio', 0.0):.4f}")
     return "\n".join(lines) + "\n"
 
 

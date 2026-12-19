@@ -28,11 +28,17 @@ def write(path, text):
 class SimCgroup(Cgroup):
     """A cgroup dir on disk whose memory.reclaim behaves like a (very) simple kernel."""
 
-    def __init__(self, path, working_set, cold):
+    def __init__(self, path, working_set, cold, churn=None):
         super().__init__(path)
         self.ws = working_set
         self.mem = working_set + cold
         self.stall_total = 0
+        # churn: share of each reclaim that the app loads back before the next tick,
+        # fast enough that it causes no stall (zram / warm disk cache). None = no
+        # workingset counters in memory.stat at all (kernel < 5.9).
+        self.churn = churn
+        self.refault_pages = 0
+        self.pending = 0
         os.makedirs(path, exist_ok=True)
         open(os.path.join(path, "memory.reclaim"), "w").close()
         self.flush()
@@ -40,14 +46,27 @@ class SimCgroup(Cgroup):
     def flush(self):
         write(os.path.join(self.path, "memory.current"), f"{self.mem}\n")
         anon = int(self.ws * 0.7)
-        write(os.path.join(self.path, "memory.stat"), f"anon {anon}\nfile {self.mem - anon}\nkernel 0\n")
+        stat = f"anon {anon}\nfile {self.mem - anon}\nkernel 0\n"
+        if self.churn is not None:
+            stat += f"workingset_refault_anon 0\nworkingset_refault_file {self.refault_pages}\n"
+        write(os.path.join(self.path, "memory.stat"), stat)
         write(os.path.join(self.path, "memory.peak"), f"{self.ws + 400 * MB}\n")
         write(os.path.join(self.path, "memory.pressure"),
               f"some avg10=0.00 avg60=0.00 avg300=0.00 total={self.stall_total}\n"
               f"full avg10=0.00 avg60=0.00 avg300=0.00 total=0\n")
 
+    def app_step(self):
+        """The app touches again the part of the last reclaim it still needed."""
+        if self.pending:
+            self.mem += self.pending
+            self.refault_pages += self.pending // 4096
+            self.pending = 0
+            self.flush()
+
     def reclaim(self, nbytes):
         self.mem -= nbytes
+        if self.churn:
+            self.pending += int(nbytes * self.churn)
         full = True
         if self.mem < self.ws:
             # took working-set pages: tasks stall while they fault back in
@@ -98,11 +117,14 @@ class StepTests(unittest.TestCase):
 
     def test_labels_override(self):
         s = Settings().with_labels({"squeeze.target-pressure": "0.5", "squeeze.min-memory": "1G",
-                                    "squeeze.dry-run": "true", "squeeze.hold-off": "3"})
+                                    "squeeze.dry-run": "true", "squeeze.hold-off": "3",
+                                    "squeeze.refault-target": "0.3", "squeeze.refault-window": "20"})
         self.assertAlmostEqual(s.target_pressure, 0.005)
         self.assertEqual(s.min_memory, 1024 * MB)
         self.assertTrue(s.dry_run)
         self.assertEqual(s.hold_off, 3)
+        self.assertAlmostEqual(s.refault_target, 0.3)
+        self.assertEqual(s.refault_window, 20)
         self.assertEqual(Settings().hold_off, 10)
 
 
@@ -164,6 +186,40 @@ class ControllerSimTests(unittest.TestCase):
         self.assertGreater(n0, 80)          # old behaviour: every other tick
         self.assertLessEqual(n10, 200 // 11 + 1)  # at most once per hold-off cycle
         self.assertLess(stall10, stall0 / 4)
+
+    def run_churn(self, churn, settings, ticks=600):
+        cg = SimCgroup(os.path.join(self.tmp.name, f"churn{churn}{settings.refault_target}"),
+                       working_set=50 * MB, cold=350 * MB, churn=churn)
+        c = ContainerController(ContainerInfo("abc", "/web", 1, {}), cg, settings)
+        for _ in range(ticks):
+            self.clock.t += 6_000_000
+            cg.app_step()
+            c.tick()
+        return c, cg
+
+    def test_refaults_stop_churn(self):
+        # Seen on a real NAS: most of what was freed came straight back, without any
+        # PSI stall, so the loop kept freeing the same memory for hours.
+        old, old_cg = self.run_churn(0.9, Settings(reclaim_ratio=0.02, refault_target=0))
+        new, new_cg = self.run_churn(0.9, Settings(reclaim_ratio=0.02))
+        self.assertEqual(old.backoffs, 0)                     # PSI never saw it
+        self.assertGreater(old.reclaimed_total, 1000 * MB)    # freed the same memory over and over
+        self.assertGreater(new.backoffs, 0)
+        self.assertLess(new.reclaimed_total, old.reclaimed_total / 5)
+        self.assertGreater(new.refaulted_total, 0)
+        self.assertGreater(old.refaulted_total, 1000 * MB)    # counted even with the feature off
+
+    def test_refaults_dont_block_real_savings(self):
+        # Truly cold memory (nothing comes back): refault feedback must not get in the way.
+        c, cg = self.run_churn(0.0, Settings(reclaim_ratio=0.02), ticks=300)
+        self.assertLess(cg.mem, 50 * MB * 1.10)
+        self.assertEqual(c.refaulted_total, 0)
+
+    def test_old_kernel_without_refault_counters(self):
+        cg = SimCgroup(os.path.join(self.tmp.name, "oldk"), working_set=50 * MB, cold=350 * MB)  # churn=None
+        c, _ = self.run_sim(cg, Settings(reclaim_ratio=0.02), 300)
+        self.assertLess(cg.mem, 50 * MB * 1.10)
+        self.assertIsNone(c.refault_ratio)
 
     def test_floor(self):
         cg = SimCgroup(os.path.join(self.tmp.name, "cg"), working_set=50 * MB, cold=500 * MB)

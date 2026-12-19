@@ -9,7 +9,9 @@ always fault its pages back in. Worst case is a short slowdown, never an OOM kil
 """
 
 import logging
+import os
 import time
+from collections import deque
 
 from .cgroup import CgroupError, now_us, resolve_cgroup
 from .docker_api import ContainerInfo
@@ -18,6 +20,12 @@ from .util import fmt_size, parse_size
 log = logging.getLogger("docker-squeeze")
 
 LABEL_PREFIX = "squeeze."
+
+try:
+    PAGE_SIZE = os.sysconf("SC_PAGE_SIZE")
+except (AttributeError, ValueError, OSError):  # not on Linux (tests on Windows/macOS)
+    PAGE_SIZE = 4096
+MIN_WINDOW_FREED = 1024 * 1024  # judge refaults only once we've freed at least 1 MiB in the window
 
 
 class Settings:
@@ -31,6 +39,8 @@ class Settings:
         min_memory=parse_size("16M"),  # never squeeze below this
         dry_run=False,
         hold_off=10,             # ticks to wait after a backoff before reclaiming again
+        refault_target=0.5,      # back off when this share of what we freed comes back (0 = off)
+        refault_window=50,       # ticks over which freed and refaulted memory are compared (5 min)
     ):
         self.target_pressure = target_pressure
         self.reclaim_ratio = reclaim_ratio
@@ -38,10 +48,12 @@ class Settings:
         self.min_memory = min_memory
         self.dry_run = dry_run
         self.hold_off = hold_off
+        self.refault_target = refault_target
+        self.refault_window = refault_window
 
     def with_labels(self, labels):
         s = Settings(self.target_pressure, self.reclaim_ratio, self.max_step, self.min_memory, self.dry_run,
-                     self.hold_off)
+                     self.hold_off, self.refault_target, self.refault_window)
         g = lambda k: labels.get(LABEL_PREFIX + k)  # noqa: E731
         try:
             if g("target-pressure") is not None:
@@ -54,6 +66,10 @@ class Settings:
                 s.min_memory = parse_size(g("min-memory"))
             if g("hold-off") is not None:
                 s.hold_off = max(0, int(g("hold-off")))
+            if g("refault-target") is not None:
+                s.refault_target = max(0.0, float(g("refault-target")))
+            if g("refault-window") is not None:
+                s.refault_window = max(1, int(g("refault-window")))
             if g("dry-run") is not None:
                 s.dry_run = g("dry-run").lower() in ("1", "true", "yes")
         except ValueError as e:
@@ -93,6 +109,15 @@ class ContainerController:
         # PSI averaged ~9x the target). Holding off lets the refaulted pages settle.
         self.hold = 0
         self.start_current = None
+        # Refault feedback. PSI misses a "free, then reload" cycle when the pages come
+        # back fast (from zram or a warm disk cache): seen on a real NAS, where 2.2 GB
+        # were reclaimed in under 3 hours while the containers ended up no smaller.
+        # memory.stat's workingset_refault_* count pages that were evicted and then
+        # needed again; if a large share of what we freed comes back, we're churning.
+        self.last_refaults = None
+        self.window = deque(maxlen=max(1, settings.refault_window))  # [freed, refaulted] per tick
+        self.refault_ratio = None
+        self.refaulted_total = 0
         # True once we've found the bottom: pressure pushed back, we hit the floor,
         # or the kernel had nothing left to reclaim. From then on memory.current
         # tracks the real working set, so samples become meaningful for the advisor.
@@ -113,10 +138,17 @@ class ContainerController:
         dt = max(1, t - self.last_time)
         self.pressure = max(0.0, (total - self.last_total) / dt)
         self.last_total, self.last_time = total, t
+        churning = self._update_refaults()
 
         step = compute_step(self.current, self.pressure, self.s)
         if self.pressure >= self.s.target_pressure:
             self.hold = self.s.hold_off  # (re)start the hold-off on every backoff
+        elif churning:
+            self.hold = self.s.hold_off
+            self.backoffs += 1
+            step = 0
+            log.debug("%s: %.0f%% of the memory freed in the last %d ticks came back (refaults), backing off",
+                      self.info.name, self.refault_ratio * 100, len(self.window))
         elif self.hold > 0:
             self.hold -= 1
             log.debug("%s: holding off after backoff (%d ticks left, pressure %.4f%%)",
@@ -142,10 +174,41 @@ class ContainerController:
         after = self.cg.memory_current()
         freed = max(0, self.current - after)
         self.reclaimed_total += freed
+        if self.window:
+            self.window[-1][0] += freed
         self.current = after
         log.debug("%s: reclaim %s -> freed %s%s", self.info.name, fmt_size(step), fmt_size(freed),
                   "" if full else " (partial: nothing more reclaimable)")
         return self.snapshot(active=True)
+
+    def _read_refaults(self):
+        try:
+            st = self.cg.memory_stat()
+        except (OSError, ValueError):
+            return None
+        if "workingset_refault_anon" not in st and "workingset_refault_file" not in st:
+            return None  # kernel < 5.9: feature off
+        return st.get("workingset_refault_anon", 0) + st.get("workingset_refault_file", 0)
+
+    def _update_refaults(self):
+        """Record this interval's refaults; return True if we're freeing memory that comes back.
+        Refaults are always counted (metrics); refault_target <= 0 only disables the decision."""
+        pages = self._read_refaults()
+        if pages is None:
+            return False
+        refaulted = 0
+        if self.last_refaults is not None:
+            refaulted = max(0, pages - self.last_refaults) * PAGE_SIZE
+            self.refaulted_total += refaulted
+        self.last_refaults = pages
+        self.window.append([0, refaulted])  # freed is filled in after this tick's reclaim
+        freed = sum(f for f, _ in self.window)
+        back = sum(r for _, r in self.window)
+        if freed < MIN_WINDOW_FREED:
+            self.refault_ratio = None
+            return False
+        self.refault_ratio = back / freed
+        return self.s.refault_target > 0 and self.refault_ratio >= self.s.refault_target
 
     def snapshot(self, active):
         return {
@@ -158,6 +221,8 @@ class ContainerController:
             "reclaimed_total": self.reclaimed_total,
             "backoffs": self.backoffs,
             "holding": self.hold > 0,
+            "refaulted_total": self.refaulted_total,
+            "refault_ratio": self.refault_ratio or 0.0,
             "active": active,
             "converged": self.converged,
             "dry_run": self.s.dry_run,

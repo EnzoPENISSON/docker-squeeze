@@ -423,6 +423,8 @@ Set on the container you want to squeeze. They override the defaults below.
 | `squeeze.target-pressure` | `0.1` | % of time the app may wait for memory before docker-squeeze backs off. Lower = gentler. |
 | `squeeze.reclaim-ratio` | `0.002` | share of memory taken per step (0.2%). `0.01` = 5x faster, but more likely to cause short pauses. |
 | `squeeze.hold-off` | `10` | steps to wait after a back-off before trying again. `0` = don't wait. |
+| `squeeze.refault-target` | `0.5` | back off when this share of the memory freed recently comes back (the app needed it after all). `0` = ignore refaults. |
+| `squeeze.refault-window` | `50` | how many steps of history that share is computed over (50 × 6 s = 5 minutes) |
 | `squeeze.max-step` | `256M` | largest amount freed in one step |
 | `squeeze.dry-run` | `false` | `true` = only log for this container |
 
@@ -438,6 +440,8 @@ Add these to `command:` in the docker-squeeze compose file, after `"run"`:
 | `--target-pressure` | `0.1` | default for the label above |
 | `--reclaim-ratio` | `0.002` | default for the label above |
 | `--hold-off` | `10` | default for the label above |
+| `--refault-target` | `0.5` | default for the label above |
+| `--refault-window` | `50` | default for the label above |
 | `--max-step` | `256M` | default for the label above |
 | `--min-memory` | `16M` | default for the label above |
 | `--metrics-port` | off | serve Prometheus metrics on this port |
@@ -450,7 +454,7 @@ Add these to `command:` in the docker-squeeze compose file, after `"run"`:
 
 ### Metrics
 
-With `--metrics-port 9411`, `http://<host>:9411/metrics` serves these values for each container, labelled `container` and `service`: `squeeze_memory_current_bytes`, `squeeze_memory_start_bytes`, `squeeze_reclaimed_bytes_total`, `squeeze_pressure_ratio`, `squeeze_backoffs_total`.
+With `--metrics-port 9411`, `http://<host>:9411/metrics` serves these values for each container, labelled `container` and `service`: `squeeze_memory_current_bytes`, `squeeze_memory_start_bytes`, `squeeze_reclaimed_bytes_total`, `squeeze_pressure_ratio`, `squeeze_backoffs_total`, `squeeze_refaulted_bytes_total`, `squeeze_refault_ratio`. If `squeeze_reclaimed_bytes_total` keeps growing while `squeeze_memory_current_bytes` doesn't go down, the container is reloading what was freed.
 
 ---
 
@@ -617,7 +621,7 @@ What a container's memory looks like over time:
 1. **Find containers.** Every 30 s it asks Docker for containers labelled `squeeze.enabled=true`, and finds each one's cgroup (the kernel's per-container memory accounting).
 2. **Measure waiting.** The kernel counts how long a container's processes waited for memory (`memory.pressure`, called PSI). While docker-squeeze only takes unused memory, that stays at zero.
 3. **Free a little.** Writing a number to `memory.reclaim` asks the kernel to free that many bytes from the container, least recently used first. It's a one-time request, not a limit: the app can always take the memory back.
-4. **Back off.** If the waiting time goes over the target (0.1% of the time), it stops and waits 10 steps (60 s) before trying again. Each container settles at what it really uses, and follows that as the load changes.
+4. **Back off.** If the waiting time goes over the target (0.1% of the time), it stops and waits 10 steps (60 s) before trying again. It also backs off when half of what it freed in the last 5 minutes came back (`workingset_refault_*` in `memory.stat`): pages that return from zram or a warm disk cache can come back too fast to register as waiting, so the pressure signal alone would keep freeing the same memory. Each container settles at what it really uses, and follows that as the load changes.
 5. **Recommend limits.** Once a container has settled, its memory is a good measure of its real need. `advise` turns those samples into:
    - `mem_reservation = p95 × 1.15`
    - `mem_limit = max(highest usage, highest app memory) × 1.5`, and at least `reservation × 1.25`
