@@ -16,15 +16,16 @@ It does for Docker and Docker Compose what Meta's Senpai / TMO does in their dat
 
 1. [Will it work on my machine?](#1-will-it-work-on-my-machine)
 2. [Quick start (NAS or any Linux server)](#2-quick-start-nas-or-any-linux-server)
-3. [Command cheat sheet](#3-command-cheat-sheet)
-4. [Which containers to squeeze](#4-which-containers-to-squeeze)
-5. [Settings](#5-settings)
-6. [Troubleshooting](#6-troubleshooting)
-7. [Stop or uninstall](#7-stop-or-uninstall)
-8. [Other ways to install](#8-other-ways-to-install)
-9. [How it works](#9-how-it-works)
-10. [Caveats](#10-caveats)
-11. [Development](#11-development)
+3. [Benchmark: what to expect](#3-benchmark-what-to-expect)
+4. [Command cheat sheet](#4-command-cheat-sheet)
+5. [Which containers to squeeze](#5-which-containers-to-squeeze)
+6. [Settings](#6-settings)
+7. [Troubleshooting](#7-troubleshooting)
+8. [Stop or uninstall](#8-stop-or-uninstall)
+9. [Other ways to install](#9-other-ways-to-install)
+10. [How it works](#10-how-it-works)
+11. [Caveats](#11-caveats)
+12. [Development](#12-development)
 
 ---
 
@@ -69,10 +70,14 @@ This only reads, it changes nothing. You should see a table:
 
 ```
 CONTAINER                       CURRENT     ANON     FILE   PSI10  RECLAIM    LABEL
-sonarr                             154M     107M      46M   0.00%  yes        -
-jellyfin                           610M     180M     430M   0.00%  yes        -
-adguardhome                        120M      91M      19M   0.00%  yes        -
+sq-mongo                           380M     299M      77M   0.00%  yes        on
+sq-mysql                           743M     558M     175M   0.00%  yes        on
+sq-postgres                        781M     4.0M     753M   0.00%  yes        on
+sq-redis                           103M      88M      14M   0.00%  yes        on
+sq-nginx                           182M     2.6M     173M   0.00%  yes        on
 ```
+
+(Real output from the [benchmark](#3-benchmark-what-to-expect): five database and web containers holding test data, already labelled.)
 
 | Column | Meaning |
 |---|---|
@@ -87,14 +92,14 @@ adguardhome                        120M      91M      19M   0.00%  yes        -
 
 ### Step 2: Choose containers and add the label
 
-Pick containers with a lot of `FILE`, or a lot of `ANON` if you have swap, that are **not** on the path of every request. See [Which containers to squeeze](#4-which-containers-to-squeeze).
+Pick containers with a lot of `FILE`, or a lot of `ANON` if you have swap, that are **not** on the path of every request. See [Which containers to squeeze](#5-which-containers-to-squeeze).
 
 In **each chosen container's** compose file, add the label, then redeploy that container:
 
 ```yaml
 services:
-  sonarr:
-    image: lscr.io/linuxserver/sonarr
+  postgres:
+    image: postgres:17-alpine
     # ...everything else unchanged...
     labels:
       squeeze.enabled: "true"
@@ -107,7 +112,7 @@ For containers started with `docker run`, add `--label squeeze.enabled=true` and
 Check the labels, replacing the names with yours:
 
 ```bash
-for c in sonarr radarr prowlarr; do echo "$c: $(sudo docker inspect $c --format '{{index .Config.Labels "squeeze.enabled"}}')"; done
+for c in postgres mysql mongo; do echo "$c: $(sudo docker inspect $c --format '{{index .Config.Labels "squeeze.enabled"}}')"; done
 ```
 
 Each line must end with `true`.
@@ -158,12 +163,14 @@ sudo docker logs docker-squeeze 2>&1 | head -8
 ```
 
 ```
-INFO swap: 9.8G, zswap off
+INFO swap: 3.0G, zswap off
 INFO metrics on :9411/metrics
 INFO docker-squeeze 0.1.0 started (labelled squeeze.enabled=true containers, interval 6s)
-INFO sonarr: squeezing (target pressure 0.100%, ratio 0.200%/tick, floor 16M, DRY RUN)
-INFO sonarr: [dry-run] would reclaim 450K (current 220M, pressure 0.0000%)
+INFO sq-postgres: squeezing (target pressure 0.100%, ratio 0.200%/tick, floor 16M, DRY RUN)
+INFO sq-postgres: [dry-run] would reclaim 1.9M (current 941M, pressure 0.0000%)
 ```
+
+`would reclaim 1.9M` is 0.2% of the container's 941M: the default step. In dry-run the same line repeats, because nothing is actually freed. If the host has no swap, the first line is a `WARNING host has no swap` instead.
 
 You need one `squeezing (…)` line **per labelled container**. List them with:
 
@@ -184,13 +191,13 @@ When the dry-run lines look right, remove `"--dry-run"` from `command:`:
 and redeploy (`sudo docker compose up -d`). Then watch it:
 
 ```bash
-sudo docker logs -f docker-squeeze 2>&1 | grep sonarr      # Ctrl-C stops watching, not docker-squeeze
+sudo docker logs -f docker-squeeze 2>&1 | grep postgres    # Ctrl-C stops watching, not docker-squeeze
 ```
 
 ```
-DEBUG sonarr: reclaim 438K -> freed 500K                     <- taking unused memory
-DEBUG sonarr: pressure 0.1294% >= target, backing off        <- the app needed that memory: stop
-DEBUG sonarr: holding off after backoff (9 ticks left, …)    <- wait 60 s before trying again
+DEBUG sq-postgres: reclaim 13M -> freed 13M                                            <- taking unused memory
+DEBUG sq-postgres: pressure 0.1130% >= target, backing off                             <- the app needed some: stop
+DEBUG sq-postgres: holding off after backoff (9 ticks left, pressure 0.0000%)          <- wait before trying again
 ```
 
 It is **slow on purpose**: memory roughly halves every ~35 minutes until each container reaches what it really uses, usually within **1–2 hours**. After that you'll mostly see `backing off` / `holding off` lines: the container has settled.
@@ -203,7 +210,7 @@ After 1–2 hours, run the `status` command from step 1 again, plus:
 free -m
 ```
 
-Compare `CURRENT` with the first run. In `free -m`, `available` should be higher than before.
+Compare `CURRENT` with the first run. In `free -m`, `available` should be higher than before. For an idea of the numbers, see the [benchmark](#3-benchmark-what-to-expect).
 
 > If your swap is **zram** (compressed memory, common on NAS systems), freed app memory moves into zram instead of disappearing. It still takes RAM, compressed to about a third. So the machine gains less than the container's drop suggests. Freed page cache is a full gain.
 
@@ -217,9 +224,14 @@ sudo docker exec docker-squeeze docker-squeeze advise
 
 ```
 SERVICE                              p50     p95     max anon max    peak   reserve   limit  CONFIDENCE
-media/sonarr                        118M    131M    160M      98M    402M      160m    240m  medium
-media/radarr                         96M    104M    122M      80M    310M      128m    192m  medium
+-------------------------------------------------------------------------------------------------------
+shop/db                             900M    900M    900M     630M    1.3G     1040m   1360m  medium
+shop/web                            200M    200M    200M     140M    600M      240m    304m  medium
+
+p50/p95/max = working set after squeezing; peak = highest memory.current incl. cache.
 ```
+
+(Output of the test suite's 30-hour simulation: a `shop` compose project whose `db` really needs 900 MB and `web` 200 MB. `peak` shows how much they held before squeezing.)
 
 - `p50` / `p95` / `max`: what the service really used once squeezed (typical / busy / highest).
 - `reserve`: suggested `mem_reservation`. `limit`: suggested `mem_limit`. Both have headroom built in.
@@ -232,29 +244,116 @@ sudo docker exec docker-squeeze docker-squeeze advise --compose-override -
 ```
 
 ```yaml
+# Generated by docker-squeeze advise -- review before using.
 services:
-  sonarr:
-    # p95 working set 131M, max 160M, confidence: medium
-    mem_reservation: 160m
-    mem_limit: 240m
+  db:
+    # p95 working set 900M, max 900M, confidence: medium
+    mem_reservation: 1040m
+    mem_limit: 1360m
+  web:
+    # p95 working set 200M, max 200M, confidence: medium
+    mem_reservation: 240m
+    mem_limit: 304m
 ```
 
 Copy the `mem_reservation` / `mem_limit` lines into each service. Setting these limits is optional and up to you; docker-squeeze never applies them itself.
 
 ---
 
-## 3. Command cheat sheet
+## 3. Benchmark: what to expect
 
-Replace `sonarr` with your container names.
+Measured on the five most-pulled server images on Docker Hub, **without** and **with** docker-squeeze. You can rerun it yourself: [`bench/run.sh`](bench/run.sh).
+
+**Setup**
+
+| | |
+|---|---|
+| Machine | Docker Desktop on Windows (WSL2 VM: kernel 6.18, 2 vCPUs, 6 GB RAM, 3 GB swapfile on SSD) |
+| docker-squeeze | 0.1.0, run for 12 minutes with `--interval 3 --reclaim-ratio 0.02`: **20x faster than the defaults** (10x larger steps, twice as often), to fit in 12 minutes instead of a few hours |
+| Containers | idle while being squeezed, like most home-lab services between requests |
+| Benchmarks | run from separate client containers, so the clients' memory doesn't count |
+
+| Container | Image | Test data | Benchmark |
+|---|---|---|---|
+| nginx | `nginx:alpine` | 200 files of 1 MB | `ab` on the index page (20,000 requests), then downloading the 200 files |
+| redis | `redis:7-alpine` | 500,000 keys | `redis-benchmark` SET and GET (200,000 each) |
+| postgres | `postgres:17-alpine` | `pgbench` scale 30 (3M rows) | `pgbench -S`, read-only, 20 s, 4 clients |
+| mysql | `mysql:8.4` | 1M rows | 20,000 primary-key lookups, 4 clients |
+| mongo | `mongo:7` | 500,000 documents | 20,000 `findOne` by random `_id` |
+
+### Memory
+
+| Container | Without (after one benchmark run) | After 12 min of squeezing | After running the benchmarks again |
+|---|---|---|---|
+| nginx | 213M | 16M | 205M |
+| redis | 118M | 16M | 115M |
+| postgres | 938M | 18M | 590M |
+| mysql | 742M | 16M | 142M |
+| mongo | 377M | 16M | 171M |
+| **Total** | **2,388M** | **82M (−96%)** | **1,223M (−49%)** |
+
+How the total went down, minute by minute:
+
+```
+minute  memory (all 5 containers)
+   0   2,388M  ████████████████████████████████████████
+   1   1,576M  ██████████████████████████▍
+   2   1,141M  ███████████████████
+   3     752M  ████████████▌
+   4     492M  ████████▏
+   5     326M  █████▍
+   6     216M  ███▌
+   7     151M  ██▌
+   8     113M  █▉
+   9      97M  █▌
+  10      92M  █▌
+  11      86M  █▍
+  12      82M  █▎
+```
+
+- **Idle containers hold a lot of memory they don't use:** 96% of it could be freed while they were idle. The memory pressure stayed at zero, so docker-squeeze went all the way down to the 16 MB floor (`squeeze.min-memory`). Only postgres pushed back, 6 times: its background processes keep touching some memory.
+- **Memory comes back when it's needed:** running the benchmarks again brought each container back to what that workload uses.
+- **Part of the saving lasts:** mysql went back to 142M instead of 742M, mongo to 171M instead of 377M, postgres to 590M instead of 938M. That's memory they had allocated but this workload never used again.
+
+### Speed
+
+| Benchmark | Without | With: 1st run, right after squeezing | With: 2nd run |
+|---|---|---|---|
+| nginx index page | 8,503 req/s | 8,870 req/s | 8,330 req/s |
+| nginx 200 × 1 MB files | 131 ms | 330 ms (2.5x slower) | 89 ms |
+| redis SET | 76,775 req/s | 54,526 req/s (−29%) | 78,616 req/s |
+| redis GET | 78,339 req/s | 77,730 req/s | 77,912 req/s |
+| postgres | 34,402 tps | 29,446 tps (−14%) | 33,088 tps (−4%) |
+| mysql 20,000 lookups | 0.74 s | 2.26 s (3x slower) | 0.84 s (+13%) |
+| mongo `findOne` | 423 µs | 669 µs (+58%) | 445 µs (+5%) |
+
+- **The first burst after a squeeze is slower**, by up to 3x here: the data has to come back from swap or disk first. docker-squeeze can't see this coming, because an idle container shows no memory pressure.
+- **Once warm, speed is back to normal.** Second-run differences of ±5% are within noise on this 2-CPU machine. mysql (+13%) was probably still loading part of its data back.
+- **What this means for you:** squeezing suits services that can afford a slower first request after being idle (background jobs, dashboards, media managers, dev stacks). For services that must answer fast at any time, set `squeeze.min-memory` to what they need, or leave them out ([section 5](#5-which-containers-to-squeeze)).
+- **On a real host** the first-run cost depends on your swap: zram (compressed RAM) brings data back faster than this benchmark's swapfile on disk.
+
+Run it yourself (about 25 minutes; needs Docker and ~3 GB of free RAM):
+
+```bash
+bench/run.sh                          # results in ./bench-results/
+BENCH_SWAP=3G bench/run.sh            # Docker Desktop: add a temporary swapfile in its VM first
+BENCH_MINUTES=60 BENCH_SQUEEZE_ARGS="--interval 6" bench/run.sh   # default speed, for an hour
+```
+
+---
+
+## 4. Command cheat sheet
+
+Replace `postgres` with your container names.
 
 | I want to… | Command |
 |---|---|
 | Check the machine is compatible | `stat -fc %T /sys/fs/cgroup; uname -r; cat /proc/swaps` |
 | See all containers' memory | the `status` command from [step 1](#step-1-look-at-your-containers) |
-| Check a container's label | `sudo docker inspect sonarr --format '{{index .Config.Labels "squeeze.enabled"}}'` |
+| Check a container's label | `sudo docker inspect postgres --format '{{index .Config.Labels "squeeze.enabled"}}'` |
 | See which containers are squeezed | `sudo docker logs docker-squeeze 2>&1 \| grep "squeezing ("` |
 | Watch it work live | `sudo docker logs -f docker-squeeze` |
-| Watch one container | `sudo docker logs -f docker-squeeze 2>&1 \| grep sonarr` |
+| Watch one container | `sudo docker logs -f docker-squeeze 2>&1 \| grep postgres` |
 | See only back-offs | `sudo docker logs docker-squeeze 2>&1 \| grep "backing off"` |
 | See the machine's memory | `free -m` |
 | Get limit recommendations | `sudo docker exec docker-squeeze docker-squeeze advise` |
@@ -269,7 +368,7 @@ Replace `sonarr` with your container names.
 
 ---
 
-## 4. Which containers to squeeze
+## 5. Which containers to squeeze
 
 **Good candidates:** containers that are idle most of the time, or that read lots of files:
 
@@ -302,7 +401,7 @@ To squeeze a sensitive container anyway, make it gentle:
 
 ---
 
-## 5. Settings
+## 6. Settings
 
 ### Per container (labels)
 
@@ -346,7 +445,7 @@ With `--metrics-port 9411`, `http://<host>:9411/metrics` serves for each contain
 
 ---
 
-## 6. Troubleshooting
+## 7. Troubleshooting
 
 | Problem | Fix |
 |---|---|
@@ -354,7 +453,7 @@ With `--metrics-port 9411`, `http://<host>:9411/metrics` serves for each contain
 | `status` shows **`NO (kernel < 5.19)`** | Kernel too old for `memory.reclaim`. Update the OS, or it can't run here. |
 | `status` shows **`cgroup not found`** | Usually cgroup v1, or the `-v /sys/fs/cgroup:/sys/fs/cgroup` mount is missing. |
 | Log says **`host has no swap`** | Only page cache will be freed. Add swap or zram to free app memory too. |
-| **No `squeezing (…)` line** for a container | The label is missing or the container wasn't recreated: check it with `docker inspect` ([cheat sheet](#3-command-cheat-sheet)), then redeploy that container. |
+| **No `squeezing (…)` line** for a container | The label is missing or the container wasn't recreated: check it with `docker inspect` ([cheat sheet](#4-command-cheat-sheet)), then redeploy that container. |
 | A container appears **twice** in `squeezing (…)` lines | Normal after a redeploy: it got a new ID. The old one no longer exists. |
 | Deploy fails with **`build`** / Dockerfile errors | You pasted the repo-root `docker-compose.yml`. Use [`deploy/docker-compose.yml`](deploy/docker-compose.yml). |
 | `bash: swapon: command not found` | Use `cat /proc/swaps`, or `sudo swapon --show`. |
@@ -365,7 +464,7 @@ With `--metrics-port 9411`, `http://<host>:9411/metrics` serves for each contain
 
 ---
 
-## 7. Stop or uninstall
+## 8. Stop or uninstall
 
 ```bash
 sudo docker stop docker-squeeze                 # pause
@@ -379,7 +478,7 @@ On a NAS, delete the Project in its Docker app.
 
 ---
 
-## 8. Other ways to install
+## 9. Other ways to install
 
 ### Linux host, as a systemd service (no container)
 
@@ -431,7 +530,7 @@ docker logs docker-squeeze
 
 ---
 
-## 9. How it works
+## 10. How it works
 
 ### The parts
 
@@ -521,10 +620,11 @@ In plain words:
 
 ---
 
-## 10. Caveats
+## 11. Caveats
 
 - **Slow on purpose.** At the defaults it takes 1–2 hours to reach a container's real usage. `squeeze.reclaim-ratio: "0.01"` is faster but more likely to cause short pauses.
-- **Short pauses can happen.** The default target (the app may wait for memory 0.1% of the time) is conservative. Large steps can also cause brief latency spikes that the pressure measurement doesn't catch. For latency-sensitive services, use the gentle settings in [section 4](#4-which-containers-to-squeeze), or leave them out.
+- **The first request after a squeeze is slower.** In the [benchmark](#3-benchmark-what-to-expect), the first burst after squeezing an idle container was up to 3x slower, then back to normal.
+- **Short pauses can happen.** The default target (the app may wait for memory 0.1% of the time) is conservative. Large steps can also cause brief latency spikes that the pressure measurement doesn't catch. For latency-sensitive services, use the gentle settings in [section 5](#5-which-containers-to-squeeze), or leave them out.
 - **Databases manage their own cache.** PostgreSQL relies on page cache, so squeezing it means more disk reads. MySQL/InnoDB's buffer pool is app memory. It works, but think about it first.
 - **The app doesn't use less; you stop paying for what it wasn't using.** The gain is room for more containers, or a smaller machine.
 - **zram/zswap:** freed app memory is compressed in RAM rather than removed, so the machine gains less than the container's drop shows.
@@ -532,13 +632,13 @@ In plain words:
 
 ---
 
-## 11. Development
+## 12. Development
 
 ```bash
 python -m unittest discover -s tests -v
 ```
 
-The tests run on any OS (Windows and macOS included), against a simulated cgroup tree and a fake Docker API: a 30-hour end-to-end run, the control formula, and the hold-off. Tested on real kernels: Docker Desktop for Windows (WSL2, kernel 6.18) and a UGREEN NAS (UGOS Pro, kernel 6.18).
+The tests run on any OS (Windows and macOS included), against a simulated cgroup tree and a fake Docker API: a 30-hour end-to-end run, the control formula, and the hold-off. Tested on real kernels: Docker Desktop for Windows (WSL2, kernel 6.18) and a UGREEN NAS (UGOS Pro, kernel 6.18). The [benchmark](#3-benchmark-what-to-expect) script is [`bench/run.sh`](bench/run.sh).
 
 **Releases:** pushing to `main` builds `ghcr.io/enzopenisson/docker-squeeze:latest`. Pushing a tag like `v0.2.0` also builds `:0.2.0` and `:0.2` (GitHub Actions, amd64 + arm64):
 
