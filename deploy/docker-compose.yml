@@ -1,0 +1,38 @@
+# docker-squeeze from the prebuilt image: paste this into your NAS's Docker /
+# compose "project" screen, or run `docker compose -f deploy/docker-compose.yml up -d`.
+#
+# It is privileged on purpose: it writes memory.reclaim into OTHER containers'
+# cgroups and reads the Docker socket. Read this file before deploying.
+#
+# Starts in DRY-RUN: it only logs what it would reclaim. When the logs look
+# sane, remove "--dry-run" from `command:` and redeploy.
+services:
+  docker-squeeze:
+    image: ghcr.io/enzopenisson/docker-squeeze:latest
+    container_name: docker-squeeze
+    restart: unless-stopped
+    privileged: true          # needed to write memory.reclaim in other containers' cgroups
+    cgroup: host              # see the host cgroup tree, not a private namespace
+    pid: host                 # lets it fall back to /proc/<pid>/cgroup for discovery
+    command: ["-v", "run", "--dry-run", "--metrics-port", "9411"]
+    ports:
+      - "127.0.0.1:9411:9411" # Prometheus metrics; use "9411:9411" to reach it from your LAN
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+      - /sys/fs/cgroup:/sys/fs/cgroup:rw
+      - squeeze-data:/var/lib/docker-squeeze
+    labels:
+      squeeze.enabled: "false"   # never squeeze itself
+
+volumes:
+  squeeze-data:
+
+# Then opt containers in by adding a label to them (in their own compose files):
+#
+#   services:
+#     jellyfin:
+#       labels:
+#         squeeze.enabled: "true"
+#
+# or run it with "--all" in `command:` to squeeze every container except those
+# labelled squeeze.enabled=false.
