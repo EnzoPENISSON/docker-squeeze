@@ -1,0 +1,14 @@
+# Alternative to running in a container: install with `pip install .` on the host,
+# copy this file to /etc/systemd/system/, then: systemctl enable --now docker-squeeze
+[Unit]
+Description=docker-squeeze: proactive memory reclaim for Docker containers
+After=docker.service
+Requires=docker.service
+
+[Service]
+ExecStart=/usr/local/bin/docker-squeeze run --metrics-port 9411
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target

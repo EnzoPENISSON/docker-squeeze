@@ -1,0 +1,31 @@
+# Runs docker-squeeze itself. It needs the HOST's cgroup tree (writable) and the
+# Docker socket, so it is privileged -- review this before deploying.
+services:
+  docker-squeeze:
+    build: .
+    image: docker-squeeze:0.1.0
+    restart: unless-stopped
+    privileged: true          # needed to write memory.reclaim in other containers' cgroups
+    cgroup: host              # see the host cgroup tree, not a private namespace
+    pid: host                 # lets it fall back to /proc/<pid>/cgroup for discovery
+    command: ["run", "--metrics-port", "9411"]   # add "--dry-run" for the first day
+    ports:
+      - "127.0.0.1:9411:9411"
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+      - /sys/fs/cgroup:/sys/fs/cgroup:rw
+      - squeeze-data:/var/lib/docker-squeeze
+    labels:
+      squeeze.enabled: "false"
+
+volumes:
+  squeeze-data:
+
+# Then opt containers in from their own compose files:
+#
+#   services:
+#     web:
+#       labels:
+#         squeeze.enabled: "true"
+#         squeeze.min-memory: "128M"        # optional floor
+#         squeeze.target-pressure: "0.1"    # optional, % of time stalled
