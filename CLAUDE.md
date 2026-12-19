@@ -10,6 +10,8 @@ Proactive memory reclaim for Docker containers (a Senpai/TMO-style loop for plai
 - `docker_squeeze/advisor.py` — p95/max → mem_reservation/mem_limit, compose override output.
 - `docker_squeeze/metrics.py` — Prometheus text endpoint.
 - `docker_squeeze/cli.py` — `run`, `status`, `advise`. Global flags (`--socket`, `--cgroup-root`, `--proc`, `-v`) go BEFORE the subcommand.
+- `.github/workflows/docker.yml` — CI: unit tests, then multi-arch (amd64+arm64) image pushed to `ghcr.io/enzopenisson/docker-squeeze` (`latest`, short sha, semver on `v*` tags). No secrets: uses GITHUB_TOKEN.
+- `deploy/docker-compose.yml` — compose using the prebuilt image, starts in `--dry-run`; the one to paste on a NAS. The root `docker-compose.yml` builds from source.
 
 ## Rules
 - Stdlib only, Python 3.8+. No runtime dependencies.
