@@ -31,7 +31,7 @@ docker compose run --rm --no-deps docker-squeeze -v run --dry-run   # drop --dry
 Run it as `python -m docker_squeeze` (cli.py has no `__main__` guard).
 
 ## Status / next ideas
-- v0.1.0. First run on a real kernel done 2026-12-19 under Docker Desktop (see Testing status). Not yet run on a bare-metal/VM Linux host.
+- v0.2.0 (2026-12-19; docs, website, benchmark and security release, code identical to 0.1.0). First run on a real kernel done 2026-12-19 under Docker Desktop (see Testing status). Not yet run on a bare-metal/VM Linux host.
 - Ideas: use Docker events instead of 30 s polling; per-container swap awareness (memory.swap.max); a Grafana dashboard JSON; KSM opt-in wrapper (idea #3 from the original brainstorm).
 
 ## Project history (from the original Claude chat, 2026-12-19)

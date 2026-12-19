@@ -189,14 +189,14 @@ cat /proc/swaps                # avec du swap, la mémoire des applis peut aussi
       <pre><code>sudo docker run --rm --privileged --cgroupns=host --pid=host \
   -v /var/run/docker.sock:/var/run/docker.sock:ro \
   -v /sys/fs/cgroup:/sys/fs/cgroup:ro \
-  ghcr.io/enzopenisson/docker-squeeze:0.1.0 status</code></pre></li>
+  ghcr.io/enzopenisson/docker-squeeze:0.2.0 status</code></pre></li>
     <li><h3>Étiqueter les conteneurs à compresser</h3><p>Dans leurs fichiers compose, puis redéployez-les :</p>
       <pre><code>    labels:
       squeeze.enabled: "true"</code></pre></li>
     <li><h3>Lancer docker-squeeze en simulation (dry-run)</h3><p>Il note seulement ce qu'il libérerait. Enregistrez sous <code>docker-compose.yml</code> (ou collez dans l'écran « Projet » Docker de votre NAS) :</p>
       <pre><code>services:
   docker-squeeze:
-    image: ghcr.io/enzopenisson/docker-squeeze:0.1.0
+    image: ghcr.io/enzopenisson/docker-squeeze:0.2.0
     container_name: docker-squeeze
     restart: unless-stopped
     privileged: true
