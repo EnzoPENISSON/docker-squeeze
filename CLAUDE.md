@@ -19,6 +19,9 @@ Proactive memory reclaim for Docker containers (a Senpai/TMO-style loop for plai
 - Stdlib only, Python 3.8+. No runtime dependencies.
 - Never set limits (memory.high/max) from the loop: only one-shot `memory.reclaim` writes, so the worst case is a stall, never an OOM kill.
 
+- Repo security (2026-12-19): rulesets block force-push/deletion of `main` and moving/deleting `v*` tags (fix a bad release with a NEW tag). Actions are pinned to commit SHAs and the base image by digest: Dependabot opens PRs to update them (review major bumps before merging). Secret scanning + push protection, CodeQL (python, actions), private vulnerability reporting are on. See SECURITY.md.
+- Releases: bump `pyproject.toml`, `docker_squeeze/__init__.py`, the image tag in `deploy/docker-compose.yml`, README and `docs/index.html` + `docs/fr/index.html`, then push a `vX.Y.Z` tag and `gh release create`.
+
 ## Testing
 `python -m unittest discover -s tests -v` — runs against a simulated cgroup tree + fake Docker API (works on Windows/macOS too). On Windows, close SQLite stores before a TemporaryDirectory is cleaned up (open files can't be deleted) and don't compare paths with "/" (os.path.join gives "\\").
 
