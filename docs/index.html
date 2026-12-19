@@ -107,7 +107,7 @@
   <div class="hero">
     <div>
       <h1>Give your Docker containers only the memory they actually use.</h1>
-      <p class="lead">Containers hold on to memory they don't need. docker-squeeze frees it gently and continuously, backs off the moment an app needs it, then tells you what each container's memory limit should be.</p>
+      <p class="lead">Containers hold on to memory they don't need. docker-squeeze frees it a little at a time and stops as soon as an app has to wait for memory. After a day, it tells you what memory limit each container should have.</p>
       <div class="btns">
         <a class="btn primary" href="#start">Quick start</a>
         <a class="btn ghost" href="https://github.com/enzopenisson/docker-squeeze">View on GitHub</a>
@@ -125,12 +125,12 @@
 
 <section id="how"><div class="wrap">
   <h2>How it works</h2>
-  <p class="sub">The same idea Meta uses in its data centers (Senpai / TMO), for plain Docker and Docker Compose. It only touches containers you label <code>squeeze.enabled=true</code>.</p>
+  <p class="sub">Meta frees memory this way in its data centers (Senpai / TMO). docker-squeeze does the same for Docker and Docker Compose, and only for containers you label <code>squeeze.enabled=true</code>.</p>
   <div class="card" data-svg="how-it-works"></div>
   <div class="grid2">
     <ul class="points">
       <li><b>Measure.</b> The Linux kernel counts how long each container's processes waited for memory (pressure stall information, PSI).</li>
-      <li><b>Free a little.</b> While nobody waits, it asks the kernel to free a small slice of the container's least-used memory (<code>memory.reclaim</code>).</li>
+      <li><b>Free a little.</b> While nothing is waiting, it asks the kernel to free a small part of the container's least-used memory (<code>memory.reclaim</code>).</li>
     </ul>
     <ul class="points">
       <li><b>Back off.</b> As soon as the app starts waiting, it stops for a minute. Each container settles at what it really uses.</li>
@@ -141,7 +141,7 @@
 
 <section id="benchmark"><div class="wrap">
   <h2>Benchmark</h2>
-  <p class="sub">The five most-pulled server images on Docker Hub, each holding test data, measured without and with docker-squeeze. Docker Desktop (2 CPUs, 3 GB swapfile), squeezing for 12 minutes with settings 20x faster than the defaults, containers idle. Hover the charts for values.</p>
+  <p class="sub">The benchmark loads test data into the five most-pulled server images on Docker Hub and measures them without and with docker-squeeze. It ran on Docker Desktop (2 CPUs, 3 GB swapfile) and squeezed the idle containers for 12 minutes, with settings 20x faster than the defaults. Hover over the charts to see the values.</p>
 
   <div class="card" data-svg="memory-timeline"></div>
   <details><summary>Show the numbers</summary>
@@ -172,19 +172,19 @@
     <tr><td>nginx, index page</td><td class="n">8,503 req/s</td><td class="n">8,870 req/s</td><td class="n">8,330 req/s</td></tr></table>
   </details>
 
-  <div class="callout"><b>The trade-off.</b> The first burst of requests after a squeeze is slower (up to 3x here) while data comes back from swap. Then speed is back to normal. Squeeze services that can afford that (background jobs, dashboards, media managers, dev stacks); give the others a <code>squeeze.min-memory</code> floor or leave them out.</div>
-  <p class="sub">Run it yourself: <a href="https://github.com/enzopenisson/docker-squeeze/blob/main/bench/run.sh"><code>bench/run.sh</code></a>.</p>
+  <div class="callout"><b>The trade-off.</b> The first burst of requests after a squeeze is slower (up to 3x here) while data comes back from swap, then speed returns to normal. Squeeze services that can afford that, such as background jobs, dashboards, media managers and dev stacks. Give the others a <code>squeeze.min-memory</code> floor or leave them out.</div>
+  <p class="sub">To run it yourself, use <a href="https://github.com/enzopenisson/docker-squeeze/blob/main/bench/run.sh"><code>bench/run.sh</code></a>.</p>
 </div></section>
 
 <section id="start"><div class="wrap">
   <h2>Quick start</h2>
-  <p class="sub">Any Linux host or NAS with Docker, cgroup v2 and kernel 5.19 or newer (Debian 12+, Ubuntu 22.04+, TrueNAS SCALE, NAS, Docker Desktop…).</p>
+  <p class="sub">You need a Linux host or NAS with Docker, cgroup v2 and kernel 5.19 or newer, such as Debian 12+, Ubuntu 22.04+, TrueNAS SCALE, NAS or Docker Desktop.</p>
   <ol class="steps">
     <li><h3>Check the machine</h3>
       <pre><code>stat -fc %T /sys/fs/cgroup     # must print: cgroup2fs
 uname -r                       # must be 5.19 or newer
 cat /proc/swaps                # swap lets app memory shrink too</code></pre></li>
-    <li><h3>Look at your containers</h3><p>Read-only: shows each container's memory, split into app memory and file cache.</p>
+    <li><h3>Look at your containers</h3><p>This only reads. It shows each container's memory, split into app memory and file cache.</p>
       <pre><code>sudo docker run --rm --privileged --cgroupns=host --pid=host \
   -v /var/run/docker.sock:/var/run/docker.sock:ro \
   -v /sys/fs/cgroup:/sys/fs/cgroup:ro \
@@ -220,12 +220,12 @@ sudo docker logs docker-squeeze 2>&amp;1 | grep "squeezing ("</code></pre></li>
     <li><h3>After a day: memory-limit recommendations</h3>
       <pre><code>sudo docker exec docker-squeeze docker-squeeze advise --compose-override -</code></pre></li>
   </ol>
-  <p class="sub">Every command, setting and troubleshooting tip: <a href="https://github.com/enzopenisson/docker-squeeze#readme">the README</a>.</p>
+  <p class="sub"><a href="https://github.com/enzopenisson/docker-squeeze#readme">The README</a> lists every command and setting, with a troubleshooting table.</p>
 </div></section>
 
 <section id="pick"><div class="wrap">
   <h2>Which containers to squeeze</h2>
-  <p class="sub">Containers that sit idle a lot and hold big caches gain the most. Containers that every request passes through should stay as they are.</p>
+  <p class="sub">Containers that sit idle a lot and hold big caches gain the most. Leave alone the ones every request passes through.</p>
   <div class="grid2">
     <div class="pick"><h3>Good candidates</h3><ul>
       <li>Background and scheduled apps <span class="tag">(sync-app, sync-app, sync-app…)</span></li>

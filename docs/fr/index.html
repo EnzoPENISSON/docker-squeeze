@@ -108,7 +108,7 @@
   <div class="hero">
     <div>
       <h1>Ne laissez à vos conteneurs Docker que la mémoire qu'ils utilisent vraiment.</h1>
-      <p class="lead">Les conteneurs gardent de la mémoire dont ils n'ont pas besoin. docker-squeeze la libère en douceur et en continu, recule dès qu'une appli en a besoin, puis vous dit quelle limite mémoire donner à chaque conteneur.</p>
+      <p class="lead">Les conteneurs gardent de la mémoire dont ils n'ont pas besoin. docker-squeeze la libère petit à petit et s'arrête dès qu'une appli doit attendre de la mémoire. Au bout d'une journée, il vous dit quelle limite mémoire donner à chaque conteneur.</p>
       <div class="btns">
         <a class="btn primary" href="#start">Démarrage rapide</a>
         <a class="btn ghost" href="https://github.com/enzopenisson/docker-squeeze">Voir sur GitHub</a>
@@ -126,12 +126,12 @@
 
 <section id="how"><div class="wrap">
   <h2>Fonctionnement</h2>
-  <p class="sub">La même idée que Meta utilise dans ses centres de données (Senpai / TMO), pour Docker et Docker Compose. Il ne touche qu'aux conteneurs que vous étiquetez <code>squeeze.enabled=true</code>.</p>
+  <p class="sub">Meta libère la mémoire de cette façon dans ses centres de données (Senpai / TMO). docker-squeeze fait de même pour Docker et Docker Compose, uniquement sur les conteneurs que vous étiquetez <code>squeeze.enabled=true</code>.</p>
   <div class="card" data-svg="how-it-works"></div>
   <div class="grid2">
     <ul class="points">
       <li><b>Mesurer.</b> Le noyau Linux compte combien de temps les processus de chaque conteneur ont attendu la mémoire (PSI, <i>pressure stall information</i>).</li>
-      <li><b>Libérer un peu.</b> Tant que personne n'attend, il demande au noyau de libérer une petite part de la mémoire la moins utilisée du conteneur (<code>memory.reclaim</code>).</li>
+      <li><b>Libérer un peu.</b> Tant que rien n'attend, il demande au noyau de libérer une petite part de la mémoire la moins utilisée du conteneur (<code>memory.reclaim</code>).</li>
     </ul>
     <ul class="points">
       <li><b>Reculer.</b> Dès que l'appli commence à attendre, il s'arrête une minute. Chaque conteneur se stabilise à ce qu'il utilise réellement.</li>
@@ -142,7 +142,7 @@
 
 <section id="benchmark"><div class="wrap">
   <h2>Banc d'essai</h2>
-  <p class="sub">Les cinq images serveur les plus téléchargées de Docker Hub, chacune avec des données de test, mesurées sans puis avec docker-squeeze. Docker Desktop (2 processeurs, fichier d'échange de 3 Go), 12 minutes de compression avec des réglages 20x plus rapides que par défaut, conteneurs inactifs. Survolez les graphiques pour voir les valeurs.</p>
+  <p class="sub">Le banc d'essai charge des données de test dans les cinq images serveur les plus téléchargées de Docker Hub, puis les mesure sans et avec docker-squeeze. Il a tourné sur Docker Desktop (2 processeurs, fichier d'échange de 3 Go) et a compressé les conteneurs inactifs pendant 12 minutes, avec des réglages 20x plus rapides que par défaut. Survolez les graphiques pour voir les valeurs.</p>
 
   <div class="card" data-svg="memory-timeline"></div>
   <details><summary>Afficher les chiffres</summary>
@@ -173,19 +173,19 @@
     <tr><td>nginx, page d'accueil</td><td class="n">8 503 req/s</td><td class="n">8 870 req/s</td><td class="n">8 330 req/s</td></tr></table>
   </details>
 
-  <div class="callout"><b>Le compromis.</b> La première salve de requêtes après une compression est plus lente (jusqu'à 3x ici), le temps que les données reviennent du fichier d'échange. Ensuite, la vitesse redevient normale. Compressez les services qui peuvent se le permettre (tâches de fond, tableaux de bord, gestionnaires de médias, environnements de dev) ; donnez aux autres un plancher <code>squeeze.min-memory</code> ou laissez-les de côté.</div>
-  <p class="sub">Relancez-le vous-même : <a href="https://github.com/enzopenisson/docker-squeeze/blob/main/bench/run.sh"><code>bench/run.sh</code></a>.</p>
+  <div class="callout"><b>Le compromis.</b> La première salve de requêtes après une compression est plus lente (jusqu'à 3x ici), le temps que les données reviennent du fichier d'échange, puis la vitesse redevient normale. Compressez les services qui peuvent se le permettre, comme les tâches de fond, les tableaux de bord, les gestionnaires de médias et les environnements de dev. Donnez aux autres un plancher <code>squeeze.min-memory</code> ou laissez-les de côté.</div>
+  <p class="sub">Pour le relancer vous-même, utilisez <a href="https://github.com/enzopenisson/docker-squeeze/blob/main/bench/run.sh"><code>bench/run.sh</code></a>.</p>
 </div></section>
 
 <section id="start"><div class="wrap">
   <h2>Démarrage rapide</h2>
-  <p class="sub">N'importe quel serveur Linux ou NAS avec Docker, cgroup v2 et un noyau 5.19 ou plus récent (Debian 12+, Ubuntu 22.04+, TrueNAS SCALE, NAS, Docker Desktop…).</p>
+  <p class="sub">Il vous faut un serveur Linux ou un NAS avec Docker, cgroup v2 et un noyau 5.19 ou plus récent, par exemple Debian 12+, Ubuntu 22.04+, TrueNAS SCALE, NAS ou Docker Desktop.</p>
   <ol class="steps">
     <li><h3>Vérifier la machine</h3>
       <pre><code>stat -fc %T /sys/fs/cgroup     # doit afficher : cgroup2fs
 uname -r                       # doit être 5.19 ou plus
 cat /proc/swaps                # avec du swap, la mémoire des applis peut aussi baisser</code></pre></li>
-    <li><h3>Regarder vos conteneurs</h3><p>Lecture seule : affiche la mémoire de chaque conteneur, séparée entre mémoire de l'appli et cache de fichiers.</p>
+    <li><h3>Regarder vos conteneurs</h3><p>Cette commande ne fait que lire. Elle affiche la mémoire de chaque conteneur, séparée entre mémoire de l'appli et cache de fichiers.</p>
       <pre><code>sudo docker run --rm --privileged --cgroupns=host --pid=host \
   -v /var/run/docker.sock:/var/run/docker.sock:ro \
   -v /sys/fs/cgroup:/sys/fs/cgroup:ro \
@@ -221,12 +221,12 @@ sudo docker logs docker-squeeze 2>&amp;1 | grep "squeezing ("</code></pre></li>
     <li><h3>Au bout d'une journée : les limites mémoire conseillées</h3>
       <pre><code>sudo docker exec docker-squeeze docker-squeeze advise --compose-override -</code></pre></li>
   </ol>
-  <p class="sub">Toutes les commandes, les réglages et le dépannage : <a href="https://github.com/enzopenisson/docker-squeeze#readme">le README</a> (en anglais).</p>
+  <p class="sub"><a href="https://github.com/enzopenisson/docker-squeeze#readme">Le README</a> (en anglais) liste toutes les commandes et tous les réglages, avec un tableau de dépannage.</p>
 </div></section>
 
 <section id="pick"><div class="wrap">
   <h2>Quels conteneurs compresser</h2>
-  <p class="sub">Les conteneurs souvent inactifs qui gardent de gros caches y gagnent le plus. Ceux par lesquels passe chaque requête doivent rester tels quels.</p>
+  <p class="sub">Les conteneurs souvent inactifs qui gardent de gros caches y gagnent le plus. Laissez tranquilles ceux par lesquels passe chaque requête.</p>
   <div class="grid2">
     <div class="pick"><h3>Bons candidats</h3><ul>
       <li>Applis de fond et tâches planifiées <span class="tag">(sync-app, sync-app, sync-app…)</span></li>
