@@ -14,6 +14,7 @@ Pure Python 3.8+, no dependencies.
 - [How it works](#how-it-works)
 - [Requirements](#requirements)
 - [Install](#install)
+  - [Prebuilt image (NAS, quickest)](#prebuilt-image-nas-quickest)
   - [A. Linux host, systemd service (recommended)](#a-linux-host-systemd-service-recommended)
   - [B. As a container (Linux)](#b-as-a-container-linux)
   - [C. Windows / macOS with Docker Desktop](#c-windows--macos-with-docker-desktop)
@@ -133,6 +134,50 @@ swapon --show                       # empty = no swap
 Not supported: cgroup v1 hosts, kernels older than 5.19.
 
 ## Install
+
+### Prebuilt image (NAS, quickest)
+
+A multi-arch image (amd64 + arm64) is built from `main` by GitHub Actions:
+
+```
+ghcr.io/enzopenisson/docker-squeeze:latest
+```
+
+**1. Check the host first** (SSH into the NAS). docker-squeeze needs cgroup v2 and kernel ≥ 5.19:
+
+```bash
+stat -fc %T /sys/fs/cgroup     # must print: cgroup2fs
+uname -r                       # must be 5.19 or newer
+```
+
+Then see what it would work with:
+
+```bash
+sudo docker run --rm --privileged --cgroupns=host --pid=host \
+  -v /var/run/docker.sock:/var/run/docker.sock:ro \
+  -v /sys/fs/cgroup:/sys/fs/cgroup:ro \
+  ghcr.io/enzopenisson/docker-squeeze:latest status
+```
+
+- A table with memory numbers and `RECLAIM yes` → good to go.
+- `cgroup not found` on every row, or `tmpfs` from `stat` → cgroup v1: this host can't run it (common on Synology DSM and QNAP QTS).
+- `RECLAIM NO (kernel < 5.19)` → kernel too old.
+
+**2. Deploy** [`deploy/docker-compose.yml`](deploy/docker-compose.yml): paste it into your NAS's Docker "project" / compose screen (NAS, TrueNAS SCALE custom app, Portainer stack, Unraid compose plugin…), or:
+
+```bash
+curl -fsSLO https://raw.githubusercontent.com/enzopenisson/docker-squeeze/main/deploy/docker-compose.yml
+docker compose up -d
+docker logs -f docker-squeeze
+```
+
+It starts in **dry-run** (logs only). Label the containers you want squeezed with `squeeze.enabled=true`, watch the logs for a while, then remove `--dry-run` from `command:` and redeploy. After a day or more, ask for limits:
+
+```bash
+docker exec docker-squeeze docker-squeeze advise
+```
+
+### From source
 
 There is no PyPI package yet: get the project folder onto the machine first (`git clone`, `scp`, or a zip), then `cd` into it.
 
