@@ -1,0 +1,280 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>docker-squeeze: give containers only the memory they use</title>
+<meta name="description" content="Frees the memory your Docker containers don't use, gently and continuously, then tells you what their memory limits should be. Open source, one container, no dependencies.">
+<link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
+<meta property="og:title" content="docker-squeeze">
+<meta property="og:description" content="Give your Docker containers only the memory they actually use.">
+<style>
+  :root {
+    color-scheme: light;
+    --page: #f9f9f9; --surface: #ffffff; --ink: #191919; --ink2: #666666;
+    --grid: #e7e7e7; --axis: #c2c2c2; --box: #f9f9f9; --boxline: #d9d9d9;
+    --s1: #257de0; --s2: #f47230; --s3: #00b894;
+    --brand: #2370cd; --brand-ink: #1757ac; --code: #f1f3f5; --line: rgba(11,11,11,0.10);
+    --good: #006c10;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      color-scheme: dark;
+      --page: #0b0b0b; --surface: #191919; --ink: #efefef; --ink2: #9c9c9c;
+      --grid: #303030; --axis: #474747; --box: #222222; --boxline: #3a3a3a;
+      --s1: #338ced; --s2: #e76624; --s3: #00a888;
+      --brand: #338ced; --brand-ink: #6aabf1; --code: #222222; --line: rgba(255,255,255,0.10);
+      --good: #53c556;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--page); color: var(--ink);
+         font: 16px/1.6 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  a { color: var(--brand-ink); }
+  .wrap { max-width: 1040px; margin: 0 auto; padding: 0 24px; }
+  header.top { display: flex; align-items: center; justify-content: space-between; padding: 20px 0; }
+  .brand { display: flex; align-items: center; gap: 10px; font-weight: 700; font-size: 18px; color: var(--ink); text-decoration: none; }
+  .brand img { width: 32px; height: 32px; }
+  nav a { margin-left: 20px; color: var(--ink2); text-decoration: none; font-size: 15px; }
+  nav a:hover { color: var(--ink); }
+  .hero { display: grid; grid-template-columns: 1.1fr 0.9fr; gap: 40px; align-items: center; padding: 48px 0 56px; }
+  .hero h1 { font-size: 44px; line-height: 1.15; margin: 0 0 16px; letter-spacing: -0.02em; }
+  .hero p.lead { font-size: 19px; color: var(--ink2); margin: 0 0 28px; }
+  .hero .logo-big { width: 100%; max-width: 280px; justify-self: center; filter: drop-shadow(0 20px 40px rgba(35,112,205,0.25)); }
+  .btns { display: flex; gap: 12px; flex-wrap: wrap; }
+  .btn { display: inline-block; padding: 11px 20px; border-radius: 10px; font-weight: 600; text-decoration: none; font-size: 15px; }
+  .btn.primary { background: var(--brand); color: #fff; }
+  .btn.ghost { border: 1px solid var(--line); color: var(--ink); background: var(--surface); }
+  section { padding: 48px 0; border-top: 1px solid var(--line); }
+  section h2 { font-size: 28px; margin: 0 0 8px; letter-spacing: -0.01em; }
+  section p.sub { color: var(--ink2); margin: 0 0 28px; max-width: 720px; }
+  .tiles { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; }
+  .tile { background: var(--surface); border: 1px solid var(--line); border-radius: 14px; padding: 20px 22px; }
+  .tile .label { color: var(--ink2); font-size: 14px; }
+  .tile .value { font-size: 30px; font-weight: 650; margin: 4px 0; }
+  .tile .note { color: var(--ink2); font-size: 13px; }
+  .card { background: var(--surface); border: 1px solid var(--line); border-radius: 14px; padding: 8px; margin: 0 0 20px; overflow-x: auto; }
+  .card svg { display: block; width: 100%; height: auto; min-width: 560px; }
+  .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; }
+  ul.points { padding-left: 20px; } ul.points li { margin: 6px 0; }
+  details { margin: -8px 0 24px; } summary { cursor: pointer; color: var(--ink2); font-size: 14px; }
+  table { border-collapse: collapse; width: 100%; font-size: 14px; margin-top: 10px; background: var(--surface); }
+  th, td { text-align: left; padding: 7px 10px; border-bottom: 1px solid var(--line); }
+  td.n, th.n { text-align: right; font-variant-numeric: tabular-nums; }
+  .steps { counter-reset: step; list-style: none; padding: 0; margin: 0; }
+  .steps > li { counter-increment: step; position: relative; padding: 0 0 22px 48px; }
+  .steps > li::before { content: counter(step); position: absolute; left: 0; top: 0; width: 32px; height: 32px; border-radius: 50%;
+                        background: var(--brand); color: #fff; font-weight: 700; display: grid; place-items: center; font-size: 15px; }
+  .steps h3 { margin: 2px 0 6px; font-size: 17px; }
+  .steps p { margin: 0 0 8px; color: var(--ink2); }
+  pre { position: relative; background: var(--code); border: 1px solid var(--line); border-radius: 10px; padding: 14px 16px; overflow-x: auto;
+        font: 13.5px/1.55 ui-monospace, SFMono-Regular, Consolas, "Liberation Mono", monospace; margin: 0 0 8px; }
+  pre button.copy { position: absolute; top: 8px; right: 8px; font: 12px system-ui, sans-serif; padding: 4px 10px; border-radius: 6px;
+                    border: 1px solid var(--line); background: var(--surface); color: var(--ink2); cursor: pointer; }
+  code { font-family: ui-monospace, SFMono-Regular, Consolas, monospace; font-size: 0.92em; }
+  .pick { background: var(--surface); border: 1px solid var(--line); border-radius: 14px; padding: 18px 22px; }
+  .pick h3 { margin: 0 0 8px; font-size: 17px; }
+  .pick ul { margin: 0; padding-left: 20px; } .pick li { margin: 5px 0; }
+  .pick .tag { font-size: 13px; color: var(--ink2); }
+  .callout { background: var(--surface); border: 1px solid var(--line); border-left: 4px solid var(--s2); border-radius: 10px; padding: 14px 18px; margin: 8px 0 24px; }
+  footer { padding: 32px 0 48px; color: var(--ink2); font-size: 14px; border-top: 1px solid var(--line); }
+  #tip { position: fixed; pointer-events: none; background: var(--surface); color: var(--ink); border: 1px solid var(--line);
+         box-shadow: 0 6px 20px rgba(0,0,0,0.15); border-radius: 8px; padding: 6px 10px; font-size: 13px; display: none; z-index: 10; }
+  .hov .guide { transition: opacity .08s; } .hov:hover .guide { opacity: 1; }
+  path.mark:hover { filter: brightness(1.12); }
+  @media (max-width: 800px) {
+    .hero { grid-template-columns: 1fr; padding-top: 24px; } .hero .logo-big { display: none; }
+    .hero h1 { font-size: 34px; } .tiles, .grid2 { grid-template-columns: 1fr; } nav a.opt { display: none; }
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header class="top">
+    <a class="brand" href="#"><img src="assets/favicon.svg" alt="">docker-squeeze</a>
+    <nav>
+      <a class="opt" href="#how">How it works</a>
+      <a class="opt" href="#benchmark">Benchmark</a>
+      <a href="#start">Quick start</a>
+      <a href="https://github.com/enzopenisson/docker-squeeze">GitHub</a>
+    </nav>
+  </header>
+
+  <div class="hero">
+    <div>
+      <h1>Give your Docker containers only the memory they actually use.</h1>
+      <p class="lead">Containers hold on to memory they don't need. docker-squeeze frees it gently and continuously, backs off the moment an app needs it, then tells you what each container's memory limit should be.</p>
+      <div class="btns">
+        <a class="btn primary" href="#start">Quick start</a>
+        <a class="btn ghost" href="https://github.com/enzopenisson/docker-squeeze">View on GitHub</a>
+      </div>
+    </div>
+    <img class="logo-big" src="assets/logo.svg" alt="docker-squeeze logo: a container pressed from both sides">
+  </div>
+
+  <div class="tiles">
+    <div class="tile"><div class="label">5 idle containers, in 12 minutes</div><div class="value">2,388 → 82 MB</div><div class="note">nginx, redis, postgres, mysql, mongo (<a href="#benchmark">benchmark</a>)</div></div>
+    <div class="tile"><div class="label">Memory limits set</div><div class="value">None</div><div class="note">It only asks the kernel to free unused memory, so it can't cause an out-of-memory kill</div></div>
+    <div class="tile"><div class="label">Install</div><div class="value">1 container</div><div class="note">amd64 + arm64, pure Python, no dependencies, MIT licence</div></div>
+  </div>
+</div>
+
+<section id="how"><div class="wrap">
+  <h2>How it works</h2>
+  <p class="sub">The same idea Meta uses in its data centers (Senpai / TMO), for plain Docker and Docker Compose. It only touches containers you label <code>squeeze.enabled=true</code>.</p>
+  <div class="card" data-svg="how-it-works"></div>
+  <div class="grid2">
+    <ul class="points">
+      <li><b>Measure.</b> The Linux kernel counts how long each container's processes waited for memory (pressure stall information, PSI).</li>
+      <li><b>Free a little.</b> While nobody waits, it asks the kernel to free a small slice of the container's least-used memory (<code>memory.reclaim</code>).</li>
+    </ul>
+    <ul class="points">
+      <li><b>Back off.</b> As soon as the app starts waiting, it stops for a minute. Each container settles at what it really uses.</li>
+      <li><b>Recommend.</b> After a day, <code>advise</code> turns what it saw into <code>mem_reservation</code> / <code>mem_limit</code> values for your compose files.</li>
+    </ul>
+  </div>
+</div></section>
+
+<section id="benchmark"><div class="wrap">
+  <h2>Benchmark</h2>
+  <p class="sub">The five most-pulled server images on Docker Hub, each holding test data, measured without and with docker-squeeze. Docker Desktop (2 CPUs, 3 GB swapfile), squeezing for 12 minutes with settings 20x faster than the defaults, containers idle. Hover the charts for values.</p>
+
+  <div class="card" data-svg="memory-timeline"></div>
+  <details><summary>Show the numbers</summary>
+    <table><tr><th>Minute</th><th class="n">0</th><th class="n">1</th><th class="n">2</th><th class="n">3</th><th class="n">4</th><th class="n">5</th><th class="n">6</th><th class="n">7</th><th class="n">8</th><th class="n">9</th><th class="n">10</th><th class="n">11</th><th class="n">12</th></tr>
+    <tr><td>Total MB</td><td class="n">2,388</td><td class="n">1,576</td><td class="n">1,141</td><td class="n">752</td><td class="n">492</td><td class="n">326</td><td class="n">216</td><td class="n">151</td><td class="n">113</td><td class="n">97</td><td class="n">92</td><td class="n">86</td><td class="n">82</td></tr></table>
+  </details>
+
+  <div class="card" data-svg="memory-per-container"></div>
+  <details><summary>Show the numbers</summary>
+    <table><tr><th>Container</th><th class="n">Without</th><th class="n">Squeezed (12 min)</th><th class="n">After the benchmarks again</th></tr>
+    <tr><td>postgres</td><td class="n">938 MB</td><td class="n">18 MB</td><td class="n">590 MB</td></tr>
+    <tr><td>mysql</td><td class="n">742 MB</td><td class="n">16 MB</td><td class="n">142 MB</td></tr>
+    <tr><td>mongo</td><td class="n">377 MB</td><td class="n">16 MB</td><td class="n">171 MB</td></tr>
+    <tr><td>nginx</td><td class="n">213 MB</td><td class="n">16 MB</td><td class="n">205 MB</td></tr>
+    <tr><td>redis</td><td class="n">118 MB</td><td class="n">16 MB</td><td class="n">115 MB</td></tr>
+    <tr><td><b>Total</b></td><td class="n"><b>2,388 MB</b></td><td class="n"><b>82 MB</b></td><td class="n"><b>1,223 MB</b></td></tr></table>
+  </details>
+
+  <div class="card" data-svg="speed"></div>
+  <details><summary>Show the numbers</summary>
+    <table><tr><th>Benchmark</th><th class="n">Without</th><th class="n">1st run after squeezing</th><th class="n">2nd run</th></tr>
+    <tr><td>mysql, 20,000 primary-key lookups</td><td class="n">0.74 s</td><td class="n">2.26 s</td><td class="n">0.84 s</td></tr>
+    <tr><td>nginx, 200 × 1 MB files</td><td class="n">131 ms</td><td class="n">330 ms</td><td class="n">89 ms</td></tr>
+    <tr><td>mongo, findOne</td><td class="n">423 µs</td><td class="n">669 µs</td><td class="n">445 µs</td></tr>
+    <tr><td>redis SET</td><td class="n">76,775 req/s</td><td class="n">54,526 req/s</td><td class="n">78,616 req/s</td></tr>
+    <tr><td>postgres, pgbench -S</td><td class="n">34,402 tps</td><td class="n">29,446 tps</td><td class="n">33,088 tps</td></tr>
+    <tr><td>redis GET</td><td class="n">78,339 req/s</td><td class="n">77,730 req/s</td><td class="n">77,912 req/s</td></tr>
+    <tr><td>nginx, index page</td><td class="n">8,503 req/s</td><td class="n">8,870 req/s</td><td class="n">8,330 req/s</td></tr></table>
+  </details>
+
+  <div class="callout"><b>The trade-off.</b> The first burst of requests after a squeeze is slower (up to 3x here) while data comes back from swap. Then speed is back to normal. Squeeze services that can afford that (background jobs, dashboards, media managers, dev stacks); give the others a <code>squeeze.min-memory</code> floor or leave them out.</div>
+  <p class="sub">Run it yourself: <a href="https://github.com/enzopenisson/docker-squeeze/blob/main/bench/run.sh"><code>bench/run.sh</code></a>.</p>
+</div></section>
+
+<section id="start"><div class="wrap">
+  <h2>Quick start</h2>
+  <p class="sub">Any Linux host or NAS with Docker, cgroup v2 and kernel 5.19 or newer (Debian 12+, Ubuntu 22.04+, TrueNAS SCALE, UGREEN UGOS Pro, Docker Desktop…).</p>
+  <ol class="steps">
+    <li><h3>Check the machine</h3>
+      <pre><code>stat -fc %T /sys/fs/cgroup     # must print: cgroup2fs
+uname -r                       # must be 5.19 or newer
+cat /proc/swaps                # swap lets app memory shrink too</code></pre></li>
+    <li><h3>Look at your containers</h3><p>Read-only: shows each container's memory, split into app memory and file cache.</p>
+      <pre><code>sudo docker run --rm --privileged --cgroupns=host --pid=host \
+  -v /var/run/docker.sock:/var/run/docker.sock:ro \
+  -v /sys/fs/cgroup:/sys/fs/cgroup:ro \
+  ghcr.io/enzopenisson/docker-squeeze:0.1.0 status</code></pre></li>
+    <li><h3>Label the containers to squeeze</h3><p>In their compose files, then redeploy them:</p>
+      <pre><code>    labels:
+      squeeze.enabled: "true"</code></pre></li>
+    <li><h3>Start docker-squeeze in dry-run</h3><p>It only logs what it would free. Save as <code>docker-compose.yml</code> (or paste into your NAS's Docker "Project" screen):</p>
+      <pre><code>services:
+  docker-squeeze:
+    image: ghcr.io/enzopenisson/docker-squeeze:0.1.0
+    container_name: docker-squeeze
+    restart: unless-stopped
+    privileged: true
+    cgroup: host
+    pid: host
+    command: ["-v", "run", "--dry-run", "--metrics-port", "9411"]
+    ports:
+      - "127.0.0.1:9411:9411"
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+      - /sys/fs/cgroup:/sys/fs/cgroup:rw
+      - squeeze-data:/var/lib/docker-squeeze
+    labels:
+      squeeze.enabled: "false"
+
+volumes:
+  squeeze-data:</code></pre>
+      <pre><code>sudo docker compose up -d
+sudo docker logs docker-squeeze 2>&amp;1 | grep "squeezing ("</code></pre></li>
+    <li><h3>Go live</h3><p>Remove <code>"--dry-run"</code> from <code>command:</code>, redeploy, and watch:</p>
+      <pre><code>sudo docker logs -f docker-squeeze</code></pre></li>
+    <li><h3>After a day: memory-limit recommendations</h3>
+      <pre><code>sudo docker exec docker-squeeze docker-squeeze advise --compose-override -</code></pre></li>
+  </ol>
+  <p class="sub">Every command, setting and troubleshooting tip: <a href="https://github.com/enzopenisson/docker-squeeze#readme">the README</a>.</p>
+</div></section>
+
+<section id="pick"><div class="wrap">
+  <h2>Which containers to squeeze</h2>
+  <p class="sub">Containers that sit idle a lot and hold big caches gain the most. Containers that every request passes through should stay as they are.</p>
+  <div class="grid2">
+    <div class="pick"><h3>Good candidates</h3><ul>
+      <li>Background and scheduled apps <span class="tag">(sonarr, radarr, prowlarr…)</span></li>
+      <li>Headless browsers and scrapers <span class="tag">(FlareSolverr, browserless…)</span></li>
+      <li>Media servers when idle <span class="tag">(Jellyfin, Plex, Immich)</span></li>
+      <li>Dashboards and admin UIs <span class="tag">(Grafana, Portainer)</span></li>
+      <li>Dev and test stacks</li></ul></div>
+    <div class="pick"><h3>Leave out</h3><ul>
+      <li>DNS <span class="tag">(AdGuard Home, Pi-hole)</span></li>
+      <li>Reverse proxies <span class="tag">(nginx-proxy-manager, Traefik, Caddy)</span></li>
+      <li>VPNs and tunnels <span class="tag">(gluetun, WireGuard, Tailscale, cloudflared)</span></li>
+      <li>Databases behind busy apps, unless given a <code>squeeze.min-memory</code></li>
+      <li>Tiny containers: nothing to gain</li></ul></div>
+  </div>
+</div></section>
+
+<footer><div class="wrap">
+  docker-squeeze · MIT licence · <a href="https://github.com/enzopenisson/docker-squeeze">github.com/enzopenisson/docker-squeeze</a> · <a href="https://github.com/enzopenisson/docker-squeeze/pkgs/container/docker-squeeze">ghcr.io image</a>
+</div></footer>
+
+<div id="tip" role="tooltip"></div>
+<script>
+  // Inline the themed SVGs so they follow the page's light/dark colors and get hover tooltips.
+  document.querySelectorAll("[data-svg]").forEach(async (el) => {
+    const name = el.dataset.svg;
+    try {
+      const r = await fetch(`assets/${name}-themed.svg`);
+      if (!r.ok) throw new Error(r.status);
+      el.innerHTML = await r.text();
+    } catch (e) {
+      const dark = matchMedia("(prefers-color-scheme: dark)").matches;
+      el.innerHTML = `<img src="assets/${name}-${dark ? "dark" : "light"}.svg" alt="" style="width:100%">`;
+    }
+  });
+  const tip = document.getElementById("tip");
+  document.addEventListener("mousemove", (e) => {
+    const t = e.target.closest && e.target.closest("[data-tip]");
+    if (!t) { tip.style.display = "none"; return; }
+    tip.textContent = t.dataset.tip;
+    tip.style.display = "block";
+    const x = Math.min(e.clientX + 14, innerWidth - tip.offsetWidth - 8);
+    tip.style.left = x + "px"; tip.style.top = (e.clientY + 14) + "px";
+  });
+  // Copy buttons on code blocks
+  document.querySelectorAll("pre").forEach((pre) => {
+    const b = document.createElement("button");
+    b.className = "copy"; b.type = "button"; b.textContent = "Copy";
+    b.onclick = async () => {
+      await navigator.clipboard.writeText(pre.querySelector("code").innerText);
+      b.textContent = "Copied"; setTimeout(() => (b.textContent = "Copy"), 1500);
+    };
+    pre.appendChild(b);
+  });
+</script>
+</body>
+</html>

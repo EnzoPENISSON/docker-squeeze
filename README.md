@@ -1,6 +1,26 @@
-# docker-squeeze
+<p align="center">
+  <img src="docs/assets/logo.svg" width="112" alt="docker-squeeze logo: a container pressed from both sides">
+</p>
 
-**Give your Docker containers only the memory they actually use, then find out what their memory limits should be.**
+<h1 align="center">docker-squeeze</h1>
+
+<p align="center">
+  <b>Give your Docker containers only the memory they actually use, then find out what their memory limits should be.</b>
+</p>
+
+<p align="center">
+  <a href="https://enzopenisson.github.io/docker-squeeze/">Website</a> ·
+  <a href="#2-quick-start-nas-or-any-linux-server">Quick start</a> ·
+  <a href="#3-benchmark-what-to-expect">Benchmark</a> ·
+  <a href="https://github.com/enzopenisson/docker-squeeze/pkgs/container/docker-squeeze">Docker image</a>
+</p>
+
+<p align="center">
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/memory-timeline-dark.svg">
+  <img src="docs/assets/memory-timeline-light.svg" width="640" alt="Line chart: total memory of 5 idle containers falls from 2,388 MB to 82 MB in 12 minutes">
+</picture>
+</p>
 
 Containers hold on to memory they don't need: files they read once, startup data, caches nobody looks at again. The kernel only frees it when the whole machine runs short. docker-squeeze frees it **gently and continuously**, one container at a time, while watching that the app never has to wait. After a day it can also tell you what `mem_limit` to set for each service, based on real usage.
 
@@ -292,24 +312,17 @@ Measured on the five most-pulled server images on Docker Hub, **without** and **
 | mongo | 377M | 16M | 171M |
 | **Total** | **2,388M** | **82M (−96%)** | **1,223M (−49%)** |
 
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/memory-per-container-dark.svg">
+  <img src="docs/assets/memory-per-container-light.svg" width="720" alt="Bar chart of the table above: memory per container without, squeezed, and after the benchmarks again">
+</picture>
+
 How the total went down, minute by minute:
 
-```
-minute  memory (all 5 containers)
-   0   2,388M  ████████████████████████████████████████
-   1   1,576M  ██████████████████████████▍
-   2   1,141M  ███████████████████
-   3     752M  ████████████▌
-   4     492M  ████████▏
-   5     326M  █████▍
-   6     216M  ███▌
-   7     151M  ██▌
-   8     113M  █▉
-   9      97M  █▌
-  10      92M  █▌
-  11      86M  █▍
-  12      82M  █▎
-```
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/memory-timeline-dark.svg">
+  <img src="docs/assets/memory-timeline-light.svg" width="720" alt="Line chart: total memory of the 5 containers by minute: 2,388, 1,576, 1,141, 752, 492, 326, 216, 151, 113, 97, 92, 86, 82 MB">
+</picture>
 
 - **Idle containers hold a lot of memory they don't use:** 96% of it could be freed while they were idle. The memory pressure stayed at zero, so docker-squeeze went all the way down to the 16 MB floor (`squeeze.min-memory`). Only postgres pushed back, 6 times: its background processes keep touching some memory.
 - **Memory comes back when it's needed:** running the benchmarks again brought each container back to what that workload uses.
@@ -326,6 +339,11 @@ minute  memory (all 5 containers)
 | postgres | 34,402 tps | 29,446 tps (−14%) | 33,088 tps (−4%) |
 | mysql 20,000 lookups | 0.74 s | 2.26 s (3x slower) | 0.84 s (+13%) |
 | mongo `findOne` | 423 µs | 669 µs (+58%) | 445 µs (+5%) |
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/speed-dark.svg">
+  <img src="docs/assets/speed-light.svg" width="720" alt="Bar chart of the table above: time taken relative to no docker-squeeze, 1st and 2nd run after squeezing">
+</picture>
 
 - **The first burst after a squeeze is slower**, by up to 3x here: the data has to come back from swap or disk first. docker-squeeze can't see this coming, because an idle container shows no memory pressure.
 - **Once warm, speed is back to normal.** Second-run differences of ±5% are within noise on this 2-CPU machine. mysql (+13%) was probably still loading part of its data back.
@@ -567,6 +585,13 @@ docker logs docker-squeeze
 
 ### The loop
 
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/how-it-works-dark.svg">
+  <img src="docs/assets/how-it-works-light.svg" width="720" alt="Diagram: every 6 seconds, measure how long the app waited for memory; if more than 0.1% of the time, back off for 60 s; otherwise free 0.2% of its memory">
+</picture>
+
+The same loop in text, with the formula:
+
 ```
                 every 6 s, for each opted-in container
    ┌───────────────────────────────────────────────────────────────┐
@@ -645,6 +670,10 @@ The tests run on any OS (Windows and macOS included), against a simulated cgroup
 ```bash
 git tag -a v0.2.0 -m "docker-squeeze 0.2.0" && git push origin v0.2.0
 ```
+
+## Website
+
+The project page, [enzopenisson.github.io/docker-squeeze](https://enzopenisson.github.io/docker-squeeze/), is `docs/index.html`, deployed by GitHub Pages. The charts and logo are generated by `python docs/make_images.py`.
 
 ## License
 
