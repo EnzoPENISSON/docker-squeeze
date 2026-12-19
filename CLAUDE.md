@@ -12,6 +12,7 @@ Proactive memory reclaim for Docker containers (a Senpai/TMO-style loop for plai
 - `docker_squeeze/cli.py` — `run`, `status`, `advise`. Global flags (`--socket`, `--cgroup-root`, `--proc`, `-v`) go BEFORE the subcommand.
 - `.github/workflows/docker.yml` — CI: unit tests, then multi-arch (amd64+arm64) image pushed to `ghcr.io/enzopenisson/docker-squeeze` (`latest`, short sha, semver on `v*` tags). No secrets: uses GITHUB_TOKEN.
 - `deploy/docker-compose.yml` — compose using the prebuilt image, starts in `--dry-run`; the one to paste on a NAS. The root `docker-compose.yml` builds from source.
+- `bench/run.sh` — with/without benchmark on nginx, redis, postgres, mysql, mongo (memory timeline + ab / redis-benchmark / pgbench / mariadb-slap / mongosh). `BENCH_SWAP=3G` adds a temp swapfile (Docker Desktop only). Results go to ./bench-results (git-ignored). Gotchas found while writing it: Redis 7 needs `--enable-debug-command yes` for DEBUG POPULATE; mysql:8.4 has no mysqlslap (use mariadb:11 `mariadb-slap --skip-ssl`); `WHERE id = FLOOR(RAND()*N)` makes MySQL full-scan, use `SET @r=...; ... WHERE id=@r`; busybox `date` has no %N.
 
 ## Rules
 - Stdlib only, Python 3.8+. No runtime dependencies.
@@ -75,6 +76,7 @@ The user chose 1 + 2 combined into a single tool: docker-squeeze.
   - Seen at steady state without hold-off: the loop alternated backoff / ~1.6M reclaim every tick; PSI at backoffs averaged 0.87% (0.17-1.52%), ~9x the 0.1% target.
   - Fixed 2026-12-19 with `hold_off` (Settings, `--hold-off`, label `squeeze.hold-off`, default 10 ticks, 0 = old behaviour): after a backoff, no reclaim for N ticks; the countdown restarts on every backoff. Same real-kernel test again: after convergence, 2 backoffs in 93 s with PSI 0.13% and 0.15% (was 7 in 36 s at up to 1.52%), PSI 0.000% on all 20 hold ticks, app hot pass median 0.70 ms / p95 1.26 ms. Covered by test_hold_off_stops_oscillation (sim: working-set hits 100 -> 17 per 200 ticks).
   - Open question: while squeezing cold memory (PSI 0), the app had latency spikes: 92 ms on the first 12M reclaim, then 3-10 ms every ~10-30 s (median stayed 0.70 ms). PSI didn't see them, so likely reclaim CPU work on the VM's 2 vCPUs rather than refaults; unverified. Smaller --reclaim-ratio / --max-step would reduce them.
+  - Benchmark 2026-12-19 (bench/run.sh, Docker Desktop, 3G swapfile, --interval 3 --reclaim-ratio 0.02, 12 min, containers idle): 2388M -> 82M (all at the 16M floor except postgres 18M; only postgres backed off, 6x). After re-running the benchmarks: 1223M. First run after squeeze slower (mysql 3x, nginx files 2.5x, mongo +58%, redis SET -29%, postgres -14%); second run within ~5%. Numbers are in README section 3.
   - Not yet exercised on a real kernel: EAGAIN convergence, the advisor on real samples, systemd cgroup driver, rootless Docker.
 
 ### Suggested next steps

@@ -9,3 +9,4 @@ dist/
 # local, personal
 CLAUDE.local.md
 .claude/settings.local.json
+bench-results/
