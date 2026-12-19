@@ -81,7 +81,7 @@ Setting it up takes about 10 minutes. After that it runs on its own.
 sudo docker run --rm --privileged --cgroupns=host --pid=host \
   -v /var/run/docker.sock:/var/run/docker.sock:ro \
   -v /sys/fs/cgroup:/sys/fs/cgroup:ro \
-  ghcr.io/enzopenisson/docker-squeeze:0.2.0 status
+  ghcr.io/enzopenisson/docker-squeeze:0.3.0 status
 ```
 
 This only reads; it changes nothing. You should see a table like this one, from the [benchmark](#3-benchmark-what-to-expect) containers:
@@ -150,7 +150,7 @@ Here is the file:
 ```yaml
 services:
   docker-squeeze:
-    image: ghcr.io/enzopenisson/docker-squeeze:0.2.0
+    image: ghcr.io/enzopenisson/docker-squeeze:0.3.0
     container_name: docker-squeeze
     restart: unless-stopped
     privileged: true          # it writes into other containers' memory settings
@@ -373,7 +373,7 @@ Replace `postgres` with your container names.
 | Pause it | `sudo docker stop docker-squeeze` |
 | Resume | `sudo docker start docker-squeeze` |
 | Stop squeezing one container | remove its label and redeploy it |
-| Update to a newer version | change the image tag (e.g. `:0.2.0`) and redeploy |
+| Update to a newer version | change the image tag (e.g. `:0.3.0`) and redeploy |
 
 ---
 
@@ -657,10 +657,10 @@ python -m unittest discover -s tests -v
 
 The tests run on any OS (Windows and macOS included), against a simulated cgroup tree and a fake Docker API: a 30-hour end-to-end run, the control formula, and the hold-off. Tested on real kernels: Docker Desktop for Windows (WSL2, kernel 6.18) and a NAS (kernel 6.18). The [benchmark](#3-benchmark-what-to-expect) script is [`bench/run.sh`](bench/run.sh).
 
-Pushing to `main` builds `ghcr.io/enzopenisson/docker-squeeze:latest`. Pushing a tag like `v0.3.0` also builds `:0.3.0` and `:0.3` (GitHub Actions, amd64 + arm64):
+Pushing to `main` builds `ghcr.io/enzopenisson/docker-squeeze:latest`. Pushing a tag like `v0.4.0` also builds `:0.4.0` and `:0.4` (GitHub Actions, amd64 + arm64):
 
 ```bash
-git tag -a v0.3.0 -m "docker-squeeze 0.3.0" && git push origin v0.3.0
+git tag -a v0.4.0 -m "docker-squeeze 0.4.0" && git push origin v0.4.0
 ```
 
 ## Website

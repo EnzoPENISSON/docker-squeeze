@@ -188,14 +188,14 @@ cat /proc/swaps                # swap lets app memory shrink too</code></pre></l
       <pre><code>sudo docker run --rm --privileged --cgroupns=host --pid=host \
   -v /var/run/docker.sock:/var/run/docker.sock:ro \
   -v /sys/fs/cgroup:/sys/fs/cgroup:ro \
-  ghcr.io/enzopenisson/docker-squeeze:0.2.0 status</code></pre></li>
+  ghcr.io/enzopenisson/docker-squeeze:0.3.0 status</code></pre></li>
     <li><h3>Label the containers to squeeze</h3><p>In their compose files, then redeploy them:</p>
       <pre><code>    labels:
       squeeze.enabled: "true"</code></pre></li>
     <li><h3>Start docker-squeeze in dry-run</h3><p>It only logs what it would free. Save as <code>docker-compose.yml</code> (or paste into your NAS's Docker "Project" screen):</p>
       <pre><code>services:
   docker-squeeze:
-    image: ghcr.io/enzopenisson/docker-squeeze:0.2.0
+    image: ghcr.io/enzopenisson/docker-squeeze:0.3.0
     container_name: docker-squeeze
     restart: unless-stopped
     privileged: true

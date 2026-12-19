@@ -33,4 +33,4 @@ What limits the risk:
 
 - The image is built by GitHub Actions from this repository only, with [build provenance and an SBOM](https://github.com/enzopenisson/docker-squeeze/pkgs/container/docker-squeeze) attached.
 - GitHub Actions are pinned to commit SHAs and the base image to a digest; Dependabot proposes updates.
-- Pin a version tag (`:0.2.0`) rather than `:latest` in production.
+- Pin a version tag (`:0.3.0`) rather than `:latest` in production.

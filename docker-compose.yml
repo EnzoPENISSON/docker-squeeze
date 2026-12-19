@@ -6,7 +6,7 @@
 services:
   docker-squeeze:
     build: .
-    image: docker-squeeze:0.2.0
+    image: docker-squeeze:0.3.0
     restart: unless-stopped
     privileged: true          # needed to write memory.reclaim in other containers' cgroups
     cgroup: host              # see the host cgroup tree, not a private namespace
