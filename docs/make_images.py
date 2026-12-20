@@ -15,24 +15,24 @@ import os
 OUT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "assets")
 FONT = "system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif"
 
-# ---------------------------------------------------------------- data (bench/run.sh, 2026-12-19)
-TIMELINE = [2388, 1576, 1141, 752, 492, 326, 216, 151, 113, 97, 92, 86, 82]  # MB, minute 0..12
+# ---------------------------------------------------------------- data (bench/run.sh, 2026-12-20, v0.4.0)
+TIMELINE = [3007, 1968, 1315, 936, 659, 532, 442, 417, 358, 351, 253, 221, 201]  # MB, minute 0..12
 PER_CONTAINER = [  # name, without, squeezed, after benchmarks again (MB)
-    ("postgres", 938, 18, 590),
-    ("mysql", 742, 16, 142),
-    ("mongo", 377, 16, 171),
-    ("nginx", 213, 16, 205),
-    ("redis", 118, 16, 115),
+    ("postgres", 1126, 69, 611),  # "without" printed as 1.1G by status
+    ("mysql", 886, 49, 191),
+    ("mongo", 639, 59, 264),
+    ("nginx", 221, 8, 209),
+    ("redis", 135, 16, 123),
 ]
 # key, without, 1st run after squeeze, 2nd run, higher_is_better
 SPEED = [
-    ("mysql", 0.741, 2.262, 0.837, False),
-    ("nginx_files", 131.1, 329.9, 88.8, False),
-    ("mongo", 422.5, 668.9, 445.3, False),
-    ("redis_set", 76775, 54526, 78616, True),
-    ("postgres", 34402, 29446, 33088, True),
-    ("redis_get", 78339, 77730, 77912, True),
-    ("nginx_index", 8503, 8870, 8330, True),
+    ("nginx_files", 95.5, 332.8, 89.9, False),
+    ("mysql", 0.946, 1.733, 1.013, False),
+    ("mongo", 413.9, 616.7, 447.1, False),
+    ("redis_set", 72072, 54289, 79239, True),
+    ("postgres", 36138, 31381, 33624, True),
+    ("redis_get", 75643, 74571, 77851, True),
+    ("nginx_index", 7696, 9420, 9017, True),
 ]
 
 # ---------------------------------------------------------------- text
@@ -41,8 +41,8 @@ TEXT = {
         mb="MB",
         tl_title="Memory of 5 idle containers while docker-squeeze runs",
         tl_sub="nginx, redis, postgres, mysql, mongo together (MB). Settings 20x faster than the defaults.",
-        tl_x="minutes", tl_note="−96% in 12 minutes", tl_tip="Minute {m}: {v}",
-        tl_desc="Total memory of nginx, redis, postgres, mysql and mongo falls from 2,388 MB to 82 MB in 12 minutes.",
+        tl_x="minutes", tl_note="−93% in 12 minutes", tl_tip="Minute {m}: {v}",
+        tl_desc="Total memory of nginx, redis, postgres, mysql and mongo falls from 3,007 MB to 201 MB in 12 minutes.",
         pc_title="Memory per container",
         pc_sub="MB, before squeezing, after 12 min of squeezing, and after running the benchmarks again",
         pc_without="Without", pc_squeezed="Squeezed (12 min)", pc_after="After the benchmarks again",
@@ -67,8 +67,8 @@ TEXT = {
         mb="Mo",
         tl_title="Mémoire de 5 conteneurs inactifs pendant que docker-squeeze tourne",
         tl_sub="nginx, redis, postgres, mysql, mongo au total (Mo). Réglages 20x plus rapides que par défaut.",
-        tl_x="minutes", tl_note="−96 % en 12 minutes", tl_tip="Minute {m} : {v}",
-        tl_desc="La mémoire totale de nginx, redis, postgres, mysql et mongo passe de 2 388 Mo à 82 Mo en 12 minutes.",
+        tl_x="minutes", tl_note="−93 % en 12 minutes", tl_tip="Minute {m} : {v}",
+        tl_desc="La mémoire totale de nginx, redis, postgres, mysql et mongo passe de 3 007 Mo à 201 Mo en 12 minutes.",
         pc_title="Mémoire par conteneur",
         pc_sub="Mo, avant, après 12 min de compression, puis après avoir relancé les tests",
         pc_without="Sans", pc_squeezed="Compressé (12 min)", pc_after="Après avoir relancé les tests",
@@ -150,12 +150,12 @@ def chart_timeline(p, lang):
     W, H = 720, 330
     L, R, T, B = 64, 40, 78, 46
     pw, ph = W - L - R, H - T - B
-    ymax = 2500
+    ymax = 3500
     X = lambda m: L + pw * m / 12
     Y = lambda v: T + ph * (1 - v / ymax)
     mb = lambda v: f"{num(v, lang)} {t['mb']}"
     o = [text(24, 32, t["tl_title"], p["ink"], 16, weight=600), text(24, 52, t["tl_sub"], p["ink2"], 12)]
-    for v in range(0, 2501, 500):
+    for v in range(0, ymax + 1, 500):
         o.append(f'<line x1="{L}" x2="{W - R}" y1="{Y(v):.1f}" y2="{Y(v):.1f}" stroke="{p["grid" if v else "axis"]}" stroke-width="1"/>')
         o.append(text(L - 10, Y(v) + 4, num(v, lang), p["ink2"], 11, "end", extra='style="font-variant-numeric:tabular-nums"'))
     for m in range(0, 13, 2):
@@ -174,7 +174,7 @@ def chart_timeline(p, lang):
         v = TIMELINE[m]
         o.append(f'<circle cx="{X(m):.1f}" cy="{Y(v):.1f}" r="5" fill="{p["s1"]}" stroke="{p["surface"]}" stroke-width="2"/>')
         o.append(text(X(m) + dx, Y(v) - 12, mb(v), p["ink"], 13, anchor, 600))
-    o.append(text(X(6.4), Y(600), t["tl_note"], p["ink2"], 12))
+    o.append(text(X(6.4), Y(900), t["tl_note"], p["ink2"], 12))
     return svg(W, H, "".join(o), p, t["tl_title"], t["tl_desc"])
 
 
@@ -184,12 +184,12 @@ def chart_per_container(p, lang):
     W, H = 720, 380
     L, R, T, B = 96, 40, 96, 44
     pw = W - L - R
-    X = lambda v: L + pw * v / 1000
+    X = lambda v: L + pw * v / 1250
     bh, gap, group = 10, 2, 50
     o = [text(24, 32, t["pc_title"], p["ink"], 16, weight=600), text(24, 52, t["pc_sub"], p["ink2"], 12),
          legend(24, 78, [(t["pc_without"], p["s1"]), (t["pc_squeezed"], p["s2"]), (t["pc_after"], p["s3"])], p)]
     ph = group * len(PER_CONTAINER)
-    for v in range(0, 1001, 250):
+    for v in range(0, 1251, 250):
         o.append(f'<line x1="{X(v):.1f}" x2="{X(v):.1f}" y1="{T - 6}" y2="{T + ph}" stroke="{p["grid" if v else "axis"]}" stroke-width="1"/>')
         o.append(text(X(v), T + ph + 18, num(v, lang), p["ink2"], 11, "middle"))
     descs = []

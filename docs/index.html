@@ -117,7 +117,7 @@
   </div>
 
   <div class="tiles">
-    <div class="tile"><div class="label">5 idle containers, in 12 minutes</div><div class="value">2,388 → 82 MB</div><div class="note">nginx, redis, postgres, mysql, mongo (<a href="#benchmark">benchmark</a>)</div></div>
+    <div class="tile"><div class="label">5 idle containers, in 12 minutes</div><div class="value">3,007 → 201 MB</div><div class="note">nginx, redis, postgres, mysql, mongo (<a href="#benchmark">benchmark</a>)</div></div>
     <div class="tile"><div class="label">Memory limits set</div><div class="value">None</div><div class="note">It only asks the kernel to free unused memory, so it can't cause an out-of-memory kill</div></div>
     <div class="tile"><div class="label">Install</div><div class="value">1 container</div><div class="note">amd64 + arm64, pure Python, no dependencies, MIT licence</div></div>
   </div>
@@ -146,33 +146,33 @@
   <div class="card" data-svg="memory-timeline"></div>
   <details><summary>Show the numbers</summary>
     <table><tr><th>Minute</th><th class="n">0</th><th class="n">1</th><th class="n">2</th><th class="n">3</th><th class="n">4</th><th class="n">5</th><th class="n">6</th><th class="n">7</th><th class="n">8</th><th class="n">9</th><th class="n">10</th><th class="n">11</th><th class="n">12</th></tr>
-    <tr><td>Total MB</td><td class="n">2,388</td><td class="n">1,576</td><td class="n">1,141</td><td class="n">752</td><td class="n">492</td><td class="n">326</td><td class="n">216</td><td class="n">151</td><td class="n">113</td><td class="n">97</td><td class="n">92</td><td class="n">86</td><td class="n">82</td></tr></table>
+    <tr><td>Total MB</td><td class="n">3,007</td><td class="n">1,968</td><td class="n">1,315</td><td class="n">936</td><td class="n">659</td><td class="n">532</td><td class="n">442</td><td class="n">417</td><td class="n">358</td><td class="n">351</td><td class="n">253</td><td class="n">221</td><td class="n">201</td></tr></table>
   </details>
 
   <div class="card" data-svg="memory-per-container"></div>
   <details><summary>Show the numbers</summary>
     <table><tr><th>Container</th><th class="n">Without</th><th class="n">Squeezed (12 min)</th><th class="n">After the benchmarks again</th></tr>
-    <tr><td>postgres</td><td class="n">938 MB</td><td class="n">18 MB</td><td class="n">590 MB</td></tr>
-    <tr><td>mysql</td><td class="n">742 MB</td><td class="n">16 MB</td><td class="n">142 MB</td></tr>
-    <tr><td>mongo</td><td class="n">377 MB</td><td class="n">16 MB</td><td class="n">171 MB</td></tr>
-    <tr><td>nginx</td><td class="n">213 MB</td><td class="n">16 MB</td><td class="n">205 MB</td></tr>
-    <tr><td>redis</td><td class="n">118 MB</td><td class="n">16 MB</td><td class="n">115 MB</td></tr>
-    <tr><td><b>Total</b></td><td class="n"><b>2,388 MB</b></td><td class="n"><b>82 MB</b></td><td class="n"><b>1,223 MB</b></td></tr></table>
+    <tr><td>postgres</td><td class="n">1.1 GB</td><td class="n">69 MB</td><td class="n">611 MB</td></tr>
+    <tr><td>mysql</td><td class="n">886 MB</td><td class="n">49 MB</td><td class="n">191 MB</td></tr>
+    <tr><td>mongo</td><td class="n">639 MB</td><td class="n">59 MB</td><td class="n">264 MB</td></tr>
+    <tr><td>nginx</td><td class="n">221 MB</td><td class="n">8 MB</td><td class="n">209 MB</td></tr>
+    <tr><td>redis</td><td class="n">135 MB</td><td class="n">16 MB</td><td class="n">123 MB</td></tr>
+    <tr><td><b>Total</b></td><td class="n"><b>3,007 MB</b></td><td class="n"><b>201 MB</b></td><td class="n"><b>1,398 MB</b></td></tr></table>
   </details>
 
   <div class="card" data-svg="speed"></div>
   <details><summary>Show the numbers</summary>
     <table><tr><th>Benchmark</th><th class="n">Without</th><th class="n">1st run after squeezing</th><th class="n">2nd run</th></tr>
-    <tr><td>mysql, 20,000 primary-key lookups</td><td class="n">0.74 s</td><td class="n">2.26 s</td><td class="n">0.84 s</td></tr>
-    <tr><td>nginx, 200 × 1 MB files</td><td class="n">131 ms</td><td class="n">330 ms</td><td class="n">89 ms</td></tr>
-    <tr><td>mongo, findOne</td><td class="n">423 µs</td><td class="n">669 µs</td><td class="n">445 µs</td></tr>
-    <tr><td>redis SET</td><td class="n">76,775 req/s</td><td class="n">54,526 req/s</td><td class="n">78,616 req/s</td></tr>
-    <tr><td>postgres, pgbench -S</td><td class="n">34,402 tps</td><td class="n">29,446 tps</td><td class="n">33,088 tps</td></tr>
-    <tr><td>redis GET</td><td class="n">78,339 req/s</td><td class="n">77,730 req/s</td><td class="n">77,912 req/s</td></tr>
-    <tr><td>nginx, index page</td><td class="n">8,503 req/s</td><td class="n">8,870 req/s</td><td class="n">8,330 req/s</td></tr></table>
+    <tr><td>mysql, 20,000 primary-key lookups</td><td class="n">0.95 s</td><td class="n">1.73 s</td><td class="n">1.01 s</td></tr>
+    <tr><td>nginx, 200 × 1 MB files</td><td class="n">96 ms</td><td class="n">333 ms</td><td class="n">90 ms</td></tr>
+    <tr><td>mongo, findOne</td><td class="n">414 µs</td><td class="n">617 µs</td><td class="n">447 µs</td></tr>
+    <tr><td>redis SET</td><td class="n">72,072 req/s</td><td class="n">54,289 req/s</td><td class="n">79,239 req/s</td></tr>
+    <tr><td>postgres, pgbench -S</td><td class="n">36,138 tps</td><td class="n">31,381 tps</td><td class="n">33,624 tps</td></tr>
+    <tr><td>redis GET</td><td class="n">75,643 req/s</td><td class="n">74,571 req/s</td><td class="n">77,851 req/s</td></tr>
+    <tr><td>nginx, index page</td><td class="n">7,696 req/s</td><td class="n">9,420 req/s</td><td class="n">9,017 req/s</td></tr></table>
   </details>
 
-  <div class="callout"><b>The trade-off.</b> The first burst of requests after a squeeze is slower (up to 3x here) while data comes back from swap, then speed returns to normal. Squeeze services that can afford that, such as background jobs, dashboards, media managers and dev stacks. Give the others a <code>squeeze.min-memory</code> floor or leave them out.</div>
+  <div class="callout"><b>The trade-off.</b> The first burst of requests after a squeeze is slower (up to 3.5x here) while data comes back from swap, then speed returns to normal. Squeeze services that can afford that, such as background jobs, dashboards, media managers and dev stacks. Give the others a <code>squeeze.min-memory</code> floor or leave them out.</div>
   <p class="sub">To run it yourself, use <a href="https://github.com/enzopenisson/docker-squeeze/blob/main/bench/run.sh"><code>bench/run.sh</code></a>.</p>
 </div></section>
 
@@ -188,14 +188,14 @@ cat /proc/swaps                # swap lets app memory shrink too</code></pre></l
       <pre><code>sudo docker run --rm --privileged --cgroupns=host --pid=host \
   -v /var/run/docker.sock:/var/run/docker.sock:ro \
   -v /sys/fs/cgroup:/sys/fs/cgroup:ro \
-  ghcr.io/enzopenisson/docker-squeeze:0.3.0 status</code></pre></li>
+  ghcr.io/enzopenisson/docker-squeeze:0.4.0 status</code></pre></li>
     <li><h3>Label the containers to squeeze</h3><p>In their compose files, then redeploy them:</p>
       <pre><code>    labels:
       squeeze.enabled: "true"</code></pre></li>
     <li><h3>Start docker-squeeze in dry-run</h3><p>It only logs what it would free. Save as <code>docker-compose.yml</code> (or paste into your NAS's Docker "Project" screen):</p>
       <pre><code>services:
   docker-squeeze:
-    image: ghcr.io/enzopenisson/docker-squeeze:0.3.0
+    image: ghcr.io/enzopenisson/docker-squeeze:0.4.0
     container_name: docker-squeeze
     restart: unless-stopped
     privileged: true

@@ -118,7 +118,7 @@
   </div>
 
   <div class="tiles">
-    <div class="tile"><div class="label">5 conteneurs inactifs, en 12 minutes</div><div class="value">2 388 → 82 Mo</div><div class="note">nginx, redis, postgres, mysql, mongo (<a href="#benchmark">banc d'essai</a>)</div></div>
+    <div class="tile"><div class="label">5 conteneurs inactifs, en 12 minutes</div><div class="value">3 007 → 201 Mo</div><div class="note">nginx, redis, postgres, mysql, mongo (<a href="#benchmark">banc d'essai</a>)</div></div>
     <div class="tile"><div class="label">Limites mémoire imposées</div><div class="value">Aucune</div><div class="note">Il demande seulement au noyau de libérer la mémoire inutilisée : il ne peut pas provoquer d'arrêt pour manque de mémoire (OOM)</div></div>
     <div class="tile"><div class="label">Installation</div><div class="value">1 conteneur</div><div class="note">amd64 + arm64, Python pur, aucune dépendance, licence MIT</div></div>
   </div>
@@ -147,33 +147,33 @@
   <div class="card" data-svg="memory-timeline"></div>
   <details><summary>Afficher les chiffres</summary>
     <table><tr><th>Minute</th><th class="n">0</th><th class="n">1</th><th class="n">2</th><th class="n">3</th><th class="n">4</th><th class="n">5</th><th class="n">6</th><th class="n">7</th><th class="n">8</th><th class="n">9</th><th class="n">10</th><th class="n">11</th><th class="n">12</th></tr>
-    <tr><td>Total (Mo)</td><td class="n">2 388</td><td class="n">1 576</td><td class="n">1 141</td><td class="n">752</td><td class="n">492</td><td class="n">326</td><td class="n">216</td><td class="n">151</td><td class="n">113</td><td class="n">97</td><td class="n">92</td><td class="n">86</td><td class="n">82</td></tr></table>
+    <tr><td>Total (Mo)</td><td class="n">3 007</td><td class="n">1 968</td><td class="n">1 315</td><td class="n">936</td><td class="n">659</td><td class="n">532</td><td class="n">442</td><td class="n">417</td><td class="n">358</td><td class="n">351</td><td class="n">253</td><td class="n">221</td><td class="n">201</td></tr></table>
   </details>
 
   <div class="card" data-svg="memory-per-container"></div>
   <details><summary>Afficher les chiffres</summary>
     <table><tr><th>Conteneur</th><th class="n">Sans</th><th class="n">Compressé (12 min)</th><th class="n">Après avoir relancé les tests</th></tr>
-    <tr><td>postgres</td><td class="n">938 Mo</td><td class="n">18 Mo</td><td class="n">590 Mo</td></tr>
-    <tr><td>mysql</td><td class="n">742 Mo</td><td class="n">16 Mo</td><td class="n">142 Mo</td></tr>
-    <tr><td>mongo</td><td class="n">377 Mo</td><td class="n">16 Mo</td><td class="n">171 Mo</td></tr>
-    <tr><td>nginx</td><td class="n">213 Mo</td><td class="n">16 Mo</td><td class="n">205 Mo</td></tr>
-    <tr><td>redis</td><td class="n">118 Mo</td><td class="n">16 Mo</td><td class="n">115 Mo</td></tr>
-    <tr><td><b>Total</b></td><td class="n"><b>2 388 Mo</b></td><td class="n"><b>82 Mo</b></td><td class="n"><b>1 223 Mo</b></td></tr></table>
+    <tr><td>postgres</td><td class="n">1,1 Go</td><td class="n">69 Mo</td><td class="n">611 Mo</td></tr>
+    <tr><td>mysql</td><td class="n">886 Mo</td><td class="n">49 Mo</td><td class="n">191 Mo</td></tr>
+    <tr><td>mongo</td><td class="n">639 Mo</td><td class="n">59 Mo</td><td class="n">264 Mo</td></tr>
+    <tr><td>nginx</td><td class="n">221 Mo</td><td class="n">8 Mo</td><td class="n">209 Mo</td></tr>
+    <tr><td>redis</td><td class="n">135 Mo</td><td class="n">16 Mo</td><td class="n">123 Mo</td></tr>
+    <tr><td><b>Total</b></td><td class="n"><b>3 007 Mo</b></td><td class="n"><b>201 Mo</b></td><td class="n"><b>1 398 Mo</b></td></tr></table>
   </details>
 
   <div class="card" data-svg="speed"></div>
   <details><summary>Afficher les chiffres</summary>
     <table><tr><th>Test</th><th class="n">Sans</th><th class="n">1er passage après compression</th><th class="n">2e passage</th></tr>
-    <tr><td>mysql, 20 000 recherches par clé primaire</td><td class="n">0,74 s</td><td class="n">2,26 s</td><td class="n">0,84 s</td></tr>
-    <tr><td>nginx, 200 fichiers de 1 Mo</td><td class="n">131 ms</td><td class="n">330 ms</td><td class="n">89 ms</td></tr>
-    <tr><td>mongo, findOne</td><td class="n">423 µs</td><td class="n">669 µs</td><td class="n">445 µs</td></tr>
-    <tr><td>redis SET</td><td class="n">76 775 req/s</td><td class="n">54 526 req/s</td><td class="n">78 616 req/s</td></tr>
-    <tr><td>postgres, pgbench -S</td><td class="n">34 402 tps</td><td class="n">29 446 tps</td><td class="n">33 088 tps</td></tr>
-    <tr><td>redis GET</td><td class="n">78 339 req/s</td><td class="n">77 730 req/s</td><td class="n">77 912 req/s</td></tr>
-    <tr><td>nginx, page d'accueil</td><td class="n">8 503 req/s</td><td class="n">8 870 req/s</td><td class="n">8 330 req/s</td></tr></table>
+    <tr><td>mysql, 20 000 recherches par clé primaire</td><td class="n">0,95 s</td><td class="n">1,73 s</td><td class="n">1,01 s</td></tr>
+    <tr><td>nginx, 200 fichiers de 1 Mo</td><td class="n">96 ms</td><td class="n">333 ms</td><td class="n">90 ms</td></tr>
+    <tr><td>mongo, findOne</td><td class="n">414 µs</td><td class="n">617 µs</td><td class="n">447 µs</td></tr>
+    <tr><td>redis SET</td><td class="n">72 072 req/s</td><td class="n">54 289 req/s</td><td class="n">79 239 req/s</td></tr>
+    <tr><td>postgres, pgbench -S</td><td class="n">36 138 tps</td><td class="n">31 381 tps</td><td class="n">33 624 tps</td></tr>
+    <tr><td>redis GET</td><td class="n">75 643 req/s</td><td class="n">74 571 req/s</td><td class="n">77 851 req/s</td></tr>
+    <tr><td>nginx, page d'accueil</td><td class="n">7 696 req/s</td><td class="n">9 420 req/s</td><td class="n">9 017 req/s</td></tr></table>
   </details>
 
-  <div class="callout"><b>Le compromis.</b> La première salve de requêtes après une compression est plus lente (jusqu'à 3x ici), le temps que les données reviennent du fichier d'échange, puis la vitesse redevient normale. Compressez les services qui peuvent se le permettre, comme les tâches de fond, les tableaux de bord, les gestionnaires de médias et les environnements de dev. Donnez aux autres un plancher <code>squeeze.min-memory</code> ou laissez-les de côté.</div>
+  <div class="callout"><b>Le compromis.</b> La première salve de requêtes après une compression est plus lente (jusqu'à 3,5x ici), le temps que les données reviennent du fichier d'échange, puis la vitesse redevient normale. Compressez les services qui peuvent se le permettre, comme les tâches de fond, les tableaux de bord, les gestionnaires de médias et les environnements de dev. Donnez aux autres un plancher <code>squeeze.min-memory</code> ou laissez-les de côté.</div>
   <p class="sub">Pour le relancer vous-même, utilisez <a href="https://github.com/enzopenisson/docker-squeeze/blob/main/bench/run.sh"><code>bench/run.sh</code></a>.</p>
 </div></section>
 
@@ -189,14 +189,14 @@ cat /proc/swaps                # avec du swap, la mémoire des applis peut aussi
       <pre><code>sudo docker run --rm --privileged --cgroupns=host --pid=host \
   -v /var/run/docker.sock:/var/run/docker.sock:ro \
   -v /sys/fs/cgroup:/sys/fs/cgroup:ro \
-  ghcr.io/enzopenisson/docker-squeeze:0.3.0 status</code></pre></li>
+  ghcr.io/enzopenisson/docker-squeeze:0.4.0 status</code></pre></li>
     <li><h3>Étiqueter les conteneurs à compresser</h3><p>Dans leurs fichiers compose, puis redéployez-les :</p>
       <pre><code>    labels:
       squeeze.enabled: "true"</code></pre></li>
     <li><h3>Lancer docker-squeeze en simulation (dry-run)</h3><p>Il note seulement ce qu'il libérerait. Enregistrez sous <code>docker-compose.yml</code> (ou collez dans l'écran « Projet » Docker de votre NAS) :</p>
       <pre><code>services:
   docker-squeeze:
-    image: ghcr.io/enzopenisson/docker-squeeze:0.3.0
+    image: ghcr.io/enzopenisson/docker-squeeze:0.4.0
     container_name: docker-squeeze
     restart: unless-stopped
     privileged: true

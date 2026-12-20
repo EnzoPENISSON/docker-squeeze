@@ -40,7 +40,8 @@ class Settings:
         dry_run=False,
         hold_off=10,             # ticks to wait after a backoff before reclaiming again
         refault_target=0.5,      # back off when this share of what we freed comes back (0 = off)
-        refault_window=50,       # ticks over which freed and refaulted memory are compared (5 min)
+        refault_window=300,      # ticks over which freed and refaulted memory are compared (30 min)
+        max_hold_off=1800,       # refault backoffs hold off one window, doubling each time, up to this (3 h)
     ):
         self.target_pressure = target_pressure
         self.reclaim_ratio = reclaim_ratio
@@ -50,10 +51,11 @@ class Settings:
         self.hold_off = hold_off
         self.refault_target = refault_target
         self.refault_window = refault_window
+        self.max_hold_off = max_hold_off
 
     def with_labels(self, labels):
         s = Settings(self.target_pressure, self.reclaim_ratio, self.max_step, self.min_memory, self.dry_run,
-                     self.hold_off, self.refault_target, self.refault_window)
+                     self.hold_off, self.refault_target, self.refault_window, self.max_hold_off)
         g = lambda k: labels.get(LABEL_PREFIX + k)  # noqa: E731
         try:
             if g("target-pressure") is not None:
@@ -70,6 +72,8 @@ class Settings:
                 s.refault_target = max(0.0, float(g("refault-target")))
             if g("refault-window") is not None:
                 s.refault_window = max(1, int(g("refault-window")))
+            if g("max-hold-off") is not None:
+                s.max_hold_off = max(0, int(g("max-hold-off")))
             if g("dry-run") is not None:
                 s.dry_run = g("dry-run").lower() in ("1", "true", "yes")
         except ValueError as e:
@@ -118,6 +122,14 @@ class ContainerController:
         self.window = deque(maxlen=max(1, settings.refault_window))  # [freed, refaulted] per tick
         self.refault_ratio = None
         self.refaulted_total = 0
+        # Refault backoffs in a row. Seen on the NAS with a 5-min window: apps that touch
+        # all their memory every 15+ min (sync RSS syncs, a headless browser) freed 9 GB
+        # in a day and loaded it all back, backing off and resuming ~4000 times. Each
+        # refault backoff doubles the next hold-off (up to max_hold_off), so a container
+        # that keeps reloading is left alone for hours. Reset after a full window of
+        # squeezing with no churn.
+        self.strikes = 0
+        self.clean_ticks = 0
         # True once we've found the bottom: pressure pushed back, we hit the floor,
         # or the kernel had nothing left to reclaim. From then on memory.current
         # tracks the real working set, so samples become meaningful for the advisor.
@@ -142,19 +154,37 @@ class ContainerController:
 
         step = compute_step(self.current, self.pressure, self.s)
         if self.pressure >= self.s.target_pressure:
-            self.hold = self.s.hold_off  # (re)start the hold-off on every backoff
+            # (re)start the hold-off on every backoff, without cutting short a longer refault hold-off
+            self.hold = max(self.hold, self.s.hold_off)
         elif churning:
-            self.hold = self.s.hold_off
+            self.strikes += 1
+            self.clean_ticks = 0
+            # Start at a whole window: a short first hold-off (10 ticks) resumed squeezing
+            # before the next reload and freed more than v0.3.0 did (latency test, 2026-12-20).
+            base = max(1, self.s.hold_off, self.s.refault_window)
+            self.hold = min(max(base, self.s.max_hold_off), base * 2 ** min(self.strikes - 1, 30))
             self.backoffs += 1
             step = 0
-            log.debug("%s: %.0f%% of the memory freed in the last %d ticks came back (refaults), backing off",
-                      self.info.name, self.refault_ratio * 100, len(self.window))
+            log.info("%s: %.0f%% of the memory freed in the last %d ticks came back (refaults), "
+                     "backing off for %d ticks (refault backoff #%d in a row)",
+                     self.info.name, self.refault_ratio * 100, len(self.window), self.hold, self.strikes)
+            # Start a fresh window: the next refault backoff needs new freeing (>= 1 MiB)
+            # to be judged on, so one burst of refaults counts as one strike.
+            self.window.clear()
+            self.refault_ratio = None
         elif self.hold > 0:
             self.hold -= 1
             log.debug("%s: holding off after backoff (%d ticks left, pressure %.4f%%)",
                       self.info.name, self.hold, self.pressure * 100)
             step = 0
         self.last_step = step
+        if step > 0 and self.strikes:
+            self.clean_ticks += 1
+            if self.clean_ticks >= self.s.refault_window:  # a full window of squeezing, nothing came back
+                log.info("%s: no refault backoff for %d ticks, hold-off back to %d ticks",
+                         self.info.name, self.clean_ticks, self.s.hold_off)
+                self.strikes = 0
+                self.clean_ticks = 0
         if step == 0:
             if not self.s.dry_run:
                 self.converged = True
@@ -221,6 +251,8 @@ class ContainerController:
             "reclaimed_total": self.reclaimed_total,
             "backoffs": self.backoffs,
             "holding": self.hold > 0,
+            "hold": self.hold,
+            "strikes": self.strikes,
             "refaulted_total": self.refaulted_total,
             "refault_ratio": self.refault_ratio or 0.0,
             "active": active,

@@ -8,7 +8,7 @@
 # sane, remove "--dry-run" from `command:` and redeploy.
 services:
   docker-squeeze:
-    image: ghcr.io/enzopenisson/docker-squeeze:0.3.0   # pinned release; ":latest" follows main
+    image: ghcr.io/enzopenisson/docker-squeeze:0.4.0   # pinned release; ":latest" follows main
     container_name: docker-squeeze
     restart: unless-stopped
     privileged: true          # needed to write memory.reclaim in other containers' cgroups

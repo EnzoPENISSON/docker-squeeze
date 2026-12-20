@@ -77,6 +77,26 @@ class SimCgroup(Cgroup):
         return full
 
 
+class PeriodicCgroup(SimCgroup):
+    """An app (like the sync apps' RSS sync) that is idle between tasks but touches all
+    its memory every `period` ticks: everything reclaimed since the last task comes
+    back at once, from zram or a warm disk cache, without any PSI stall."""
+
+    def __init__(self, path, working_set, periodic, period):
+        super().__init__(path, working_set, periodic, churn=0.0)
+        self.full = working_set + periodic
+        self.period = period
+        self.ticks = 0
+        self.touching = True
+
+    def app_step(self):
+        self.ticks += 1
+        if self.touching and self.ticks % self.period == 0 and self.mem < self.full:
+            self.refault_pages += (self.full - self.mem) // 4096
+            self.mem = self.full
+            self.flush()
+
+
 class FakeClock:
     def __init__(self):
         self.t = 0
@@ -118,13 +138,15 @@ class StepTests(unittest.TestCase):
     def test_labels_override(self):
         s = Settings().with_labels({"squeeze.target-pressure": "0.5", "squeeze.min-memory": "1G",
                                     "squeeze.dry-run": "true", "squeeze.hold-off": "3",
-                                    "squeeze.refault-target": "0.3", "squeeze.refault-window": "20"})
+                                    "squeeze.refault-target": "0.3", "squeeze.refault-window": "20",
+                                    "squeeze.max-hold-off": "100"})
         self.assertAlmostEqual(s.target_pressure, 0.005)
         self.assertEqual(s.min_memory, 1024 * MB)
         self.assertTrue(s.dry_run)
         self.assertEqual(s.hold_off, 3)
         self.assertAlmostEqual(s.refault_target, 0.3)
         self.assertEqual(s.refault_window, 20)
+        self.assertEqual(s.max_hold_off, 100)
         self.assertEqual(Settings().hold_off, 10)
 
 
@@ -208,6 +230,38 @@ class ControllerSimTests(unittest.TestCase):
         self.assertLess(new.reclaimed_total, old.reclaimed_total / 5)
         self.assertGreater(new.refaulted_total, 0)
         self.assertGreater(old.refaulted_total, 1000 * MB)    # counted even with the feature off
+
+    def run_periodic(self, name, settings, ticks, cg=None, c=None):
+        cg = cg or PeriodicCgroup(os.path.join(self.tmp.name, name), working_set=50 * MB,
+                                  periodic=350 * MB, period=150)  # touched every 15 min
+        c = c or ContainerController(ContainerInfo("abc", "/web", 1, {}), cg, settings)
+        for _ in range(ticks):
+            self.clock.t += 6_000_000
+            cg.app_step()
+            c.tick()
+        return c, cg
+
+    def test_periodic_reload_gets_left_alone(self):
+        # Seen on the NAS with v0.3.0 (5-min window, fixed 10-tick hold-off): apps that
+        # touch everything every 15+ min loaded back all of the 9 GB freed in a day.
+        day = 14400  # ticks of 6 s
+        old, _ = self.run_periodic("old", Settings(refault_window=50, max_hold_off=10), day)
+        new, _ = self.run_periodic("new", Settings(), day)
+        # old: ~9.8 GB freed and reloaded. new: hold-offs of 300, 600, 1200 ticks, then
+        # one probe every 1800 ticks (3 h): ~1.0 GB a day in all.
+        self.assertGreater(old.reclaimed_total, 5000 * MB)
+        self.assertLess(new.reclaimed_total, old.reclaimed_total / 5)
+        self.assertGreaterEqual(new.strikes, 4)  # reached the cap: 300 * 2**3 > 1800
+        self.assertLessEqual(new.hold, Settings().max_hold_off)
+
+    def test_hold_off_resets_when_memory_stops_coming_back(self):
+        # The doubling must not give up for good: once the app stops reloading, the
+        # controller squeezes again after at most one max hold-off.
+        c, cg = self.run_periodic("reset", Settings(), 14400)
+        cg.touching = False
+        self.run_periodic("reset", Settings(), 1800 + 1500, cg=cg, c=c)
+        self.assertLess(cg.mem, 50 * MB * 1.10)
+        self.assertEqual(c.strikes, 0)
 
     def test_refaults_dont_block_real_savings(self):
         # Truly cold memory (nothing comes back): refault feedback must not get in the way.

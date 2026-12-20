@@ -18,7 +18,7 @@
 <p align="center">
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/assets/memory-timeline-dark.svg">
-  <img src="docs/assets/memory-timeline-light.svg" width="640" alt="Line chart: total memory of 5 idle containers falls from 2,388 MB to 82 MB in 12 minutes">
+  <img src="docs/assets/memory-timeline-light.svg" width="640" alt="Line chart: total memory of 5 idle containers falls from 3,007 MB to 201 MB in 12 minutes">
 </picture>
 </p>
 
@@ -81,7 +81,7 @@ Setting it up takes about 10 minutes. After that it runs on its own.
 sudo docker run --rm --privileged --cgroupns=host --pid=host \
   -v /var/run/docker.sock:/var/run/docker.sock:ro \
   -v /sys/fs/cgroup:/sys/fs/cgroup:ro \
-  ghcr.io/enzopenisson/docker-squeeze:0.3.0 status
+  ghcr.io/enzopenisson/docker-squeeze:0.4.0 status
 ```
 
 This only reads; it changes nothing. You should see a table like this one, from the [benchmark](#3-benchmark-what-to-expect) containers:
@@ -150,7 +150,7 @@ Here is the file:
 ```yaml
 services:
   docker-squeeze:
-    image: ghcr.io/enzopenisson/docker-squeeze:0.3.0
+    image: ghcr.io/enzopenisson/docker-squeeze:0.4.0
     container_name: docker-squeeze
     restart: unless-stopped
     privileged: true          # it writes into other containers' memory settings
@@ -283,7 +283,7 @@ The benchmark runs the five most-pulled server images on Docker Hub, without and
 | | |
 |---|---|
 | Machine | Docker Desktop on Windows (WSL2 VM: kernel 6.18, 2 vCPUs, 6 GB RAM, 3 GB swapfile on SSD) |
-| docker-squeeze | 0.1.0, run for 12 minutes with `--interval 3 --reclaim-ratio 0.02`. That's 20x faster than the defaults (10x larger steps, twice as often), so the test fits in 12 minutes instead of a few hours |
+| docker-squeeze | 0.4.0, run for 12 minutes with `--interval 3 --reclaim-ratio 0.02`. That's 20x faster than the defaults (10x larger steps, twice as often), so the test fits in 12 minutes instead of a few hours |
 | Containers | idle while being squeezed, like most home-lab services between requests |
 | Benchmarks | run from separate client containers, so the clients' memory doesn't count |
 
@@ -299,12 +299,12 @@ The benchmark runs the five most-pulled server images on Docker Hub, without and
 
 | Container | Without (after one benchmark run) | After 12 min of squeezing | After running the benchmarks again |
 |---|---|---|---|
-| nginx | 213M | 16M | 205M |
-| redis | 118M | 16M | 115M |
-| postgres | 938M | 18M | 590M |
-| mysql | 742M | 16M | 142M |
-| mongo | 377M | 16M | 171M |
-| **Total** | **2,388M** | **82M (−96%)** | **1,223M (−49%)** |
+| nginx | 221M | 8M | 209M |
+| redis | 135M | 16M | 123M |
+| postgres | 1.1G | 69M | 611M |
+| mysql | 886M | 49M | 191M |
+| mongo | 639M | 59M | 264M |
+| **Total** | **3,007M** | **201M (−93%)** | **1,398M (−54%)** |
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/assets/memory-per-container-dark.svg">
@@ -313,40 +313,54 @@ The benchmark runs the five most-pulled server images on Docker Hub, without and
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/assets/memory-timeline-dark.svg">
-  <img src="docs/assets/memory-timeline-light.svg" width="720" alt="Line chart: total memory of the 5 containers by minute: 2,388, 1,576, 1,141, 752, 492, 326, 216, 151, 113, 97, 92, 86, 82 MB">
+  <img src="docs/assets/memory-timeline-light.svg" width="720" alt="Line chart: total memory of the 5 containers by minute: 3,007, 1,968, 1,315, 936, 659, 532, 442, 417, 358, 351, 253, 221, 201 MB">
 </picture>
 
-While the containers sat idle, 96% of their memory could be freed. Memory pressure stayed at zero, so docker-squeeze went all the way down to the 16 MB floor (`squeeze.min-memory`). Only postgres pushed back, 6 times, because its background processes keep touching some memory.
+While the containers sat idle, 93% of their memory could be freed. nginx and redis went down to the floor (16 MB, `squeeze.min-memory`; nginx went a little below it, since the kernel frees in batches). postgres, mysql and mongo pushed back 22 times in all, because their background threads keep touching some memory. After each push-back docker-squeeze waits before trying again, so they were still slowly going down (49–69 MB) when the 12 minutes ended.
 
-Running the benchmarks again brought each container back up to what that workload needs, but not all the way: mysql went back to 142M instead of 742M, mongo to 171M instead of 377M and postgres to 590M instead of 938M. They had allocated that memory and this workload never used it again.
+Running the benchmarks again brought each container back up to what that workload needs, but not all the way: mysql went back to 191M instead of 886M, mongo to 264M instead of 639M and postgres to 611M instead of 1.1G. They had allocated that memory and this workload never used it again.
 
 ### Speed
 
 | Benchmark | Without | With: 1st run, right after squeezing | With: 2nd run |
 |---|---|---|---|
-| nginx index page | 8,503 req/s | 8,870 req/s | 8,330 req/s |
-| nginx 200 × 1 MB files | 131 ms | 330 ms (2.5x slower) | 89 ms |
-| redis SET | 76,775 req/s | 54,526 req/s (−29%) | 78,616 req/s |
-| redis GET | 78,339 req/s | 77,730 req/s | 77,912 req/s |
-| postgres | 34,402 tps | 29,446 tps (−14%) | 33,088 tps (−4%) |
-| mysql 20,000 lookups | 0.74 s | 2.26 s (3x slower) | 0.84 s (+13%) |
-| mongo `findOne` | 423 µs | 669 µs (+58%) | 445 µs (+5%) |
+| nginx index page | 7,696 req/s | 9,420 req/s | 9,017 req/s |
+| nginx 200 × 1 MB files | 96 ms | 333 ms (3.5x slower) | 90 ms |
+| redis SET | 72,072 req/s | 54,289 req/s (−25%) | 79,239 req/s |
+| redis GET | 75,643 req/s | 74,571 req/s | 77,851 req/s |
+| postgres | 36,138 tps | 31,381 tps (−13%) | 33,624 tps (−7%) |
+| mysql 20,000 lookups | 0.95 s | 1.73 s (1.8x slower) | 1.01 s (+7%) |
+| mongo `findOne` | 414 µs | 617 µs (+49%) | 447 µs (+8%) |
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/assets/speed-dark.svg">
   <img src="docs/assets/speed-light.svg" width="720" alt="Bar chart of the table above: time taken relative to no docker-squeeze, 1st and 2nd run after squeezing">
 </picture>
 
-The first burst of requests after a squeeze was up to 3x slower, because the data had to come back from swap or disk. docker-squeeze can't prevent this: an idle container shows no memory pressure. On the second run, speed was back to normal; differences of ±5% are within noise on this 2-CPU machine, and mysql (+13%) was probably still loading part of its data back.
+The first burst of requests after a squeeze was up to 3.5x slower, because the data had to come back from swap or disk. docker-squeeze can't prevent this: an idle container shows no memory pressure. On the second run, speed was back to normal or close to it: the nginx index page was faster than without (the same in both runs), postgres, mysql and mongo were 7–8% slower, which is about the run-to-run noise on this 2-CPU machine (the previous run of this benchmark gave −4% to +13%).
 
 So squeeze services that can afford a slower first request after sitting idle, such as background jobs, dashboards, media managers and dev stacks. Give services that must always answer fast a `squeeze.min-memory` floor, or leave them out ([section 5](#5-which-containers-to-squeeze)). On a real host the first-run cost depends on your swap: zram (compressed RAM) brings data back faster than this benchmark's swapfile on disk.
 
-To run it yourself (about 25 minutes; needs Docker and about 3 GB of free RAM):
+### Latency while squeezing
+
+The tests above measure before and after. [`bench/latency.sh`](bench/latency.sh) measures an app **while** it is being squeezed (same machine and settings). The app keeps a 50 MB hot set that it touches every second, plus 250 MB of heap and a 100 MB file that it reads every 3 minutes and leaves alone in between, like the sync apps' RSS sync.
+
+| | No docker-squeeze (20 min) | 0.3.0 (20 min) | 0.4.0 (30 min) |
+|---|---|---|---|
+| Hot set, every second: median / p99 | 0.46 / 0.89 ms | 0.46 / 0.91 ms | 0.61 / 0.90 ms |
+| Hot-set passes over 5 ms | 0 of 1,208 | 1 of 1,206 (10 ms) | 2 of 1,807 (31 ms, 9 ms) |
+| Task every 3 min | 42–86 ms | 1,441 ms, then 53–70 ms | 1,463 ms, then 42–87 ms, then 823 ms and 1,250 ms, then 41 ms |
+
+- The hot set stayed fast. Two passes went over 5 ms, one during the first big step at the start. The median went from 0.47 to 0.65 ms after 18 minutes and stayed there while docker-squeeze was waiting and freeing nothing. The p95 didn't change (0.84 ms). The cause isn't known.
+- The first task after squeezing started was slow (about 1.5 s with both versions): what had been freed came back from swap. 0.4.0 then waited 15 minutes (300 steps), and the tasks ran at normal speed. When it tried again, two tasks were slow before it saw the memory coming back and waited 30 minutes.
+
+To run them yourself (about 25 minutes for the benchmark, 1 hour for the latency test; needs Docker and about 3 GB of free RAM):
 
 ```bash
 bench/run.sh                          # results in ./bench-results/
 BENCH_SWAP=3G bench/run.sh            # Docker Desktop: add a temporary swapfile in its VM first
 BENCH_MINUTES=60 BENCH_SQUEEZE_ARGS="--interval 6" bench/run.sh   # default speed, for an hour
+BENCH_SWAP=3G bench/latency.sh        # latency while squeezing, results in ./bench-results/latency/
 ```
 
 ---
@@ -373,7 +387,7 @@ Replace `postgres` with your container names.
 | Pause it | `sudo docker stop docker-squeeze` |
 | Resume | `sudo docker start docker-squeeze` |
 | Stop squeezing one container | remove its label and redeploy it |
-| Update to a newer version | change the image tag (e.g. `:0.3.0`) and redeploy |
+| Update to a newer version | change the image tag (e.g. `:0.4.0`) and redeploy |
 
 ---
 
@@ -424,7 +438,8 @@ Set on the container you want to squeeze. They override the defaults below.
 | `squeeze.reclaim-ratio` | `0.002` | share of memory taken per step (0.2%). `0.01` = 5x faster, but more likely to cause short pauses. |
 | `squeeze.hold-off` | `10` | steps to wait after a back-off before trying again. `0` = don't wait. |
 | `squeeze.refault-target` | `0.5` | back off when this share of the memory freed recently comes back (the app needed it after all). `0` = ignore refaults. |
-| `squeeze.refault-window` | `50` | how many steps of history that share is computed over (50 × 6 s = 5 minutes) |
+| `squeeze.refault-window` | `300` | how many steps of history that share is computed over (300 × 6 s = 30 minutes). Make it longer than the app's slowest periodic task. |
+| `squeeze.max-hold-off` | `1800` | after memory came back, docker-squeeze waits one `refault-window` (30 minutes), and twice as long each time it happens again in a row (1 h, 2 h…), up to this (1800 × 6 s = 3 hours). It goes back to `squeeze.hold-off` after a full window of squeezing with nothing coming back. |
 | `squeeze.max-step` | `256M` | largest amount freed in one step |
 | `squeeze.dry-run` | `false` | `true` = only log for this container |
 
@@ -441,7 +456,8 @@ Add these to `command:` in the docker-squeeze compose file, after `"run"`:
 | `--reclaim-ratio` | `0.002` | default for the label above |
 | `--hold-off` | `10` | default for the label above |
 | `--refault-target` | `0.5` | default for the label above |
-| `--refault-window` | `50` | default for the label above |
+| `--refault-window` | `300` | default for the label above |
+| `--max-hold-off` | `1800` | default for the label above |
 | `--max-step` | `256M` | default for the label above |
 | `--min-memory` | `16M` | default for the label above |
 | `--metrics-port` | off | serve Prometheus metrics on this port |
@@ -454,7 +470,7 @@ Add these to `command:` in the docker-squeeze compose file, after `"run"`:
 
 ### Metrics
 
-With `--metrics-port 9411`, `http://<host>:9411/metrics` serves these values for each container, labelled `container` and `service`: `squeeze_memory_current_bytes`, `squeeze_memory_start_bytes`, `squeeze_reclaimed_bytes_total`, `squeeze_pressure_ratio`, `squeeze_backoffs_total`, `squeeze_refaulted_bytes_total`, `squeeze_refault_ratio`. If `squeeze_reclaimed_bytes_total` keeps growing while `squeeze_memory_current_bytes` doesn't go down, the container is reloading what was freed.
+With `--metrics-port 9411`, `http://<host>:9411/metrics` serves these values for each container, labelled `container` and `service`: `squeeze_memory_current_bytes`, `squeeze_memory_start_bytes`, `squeeze_reclaimed_bytes_total`, `squeeze_pressure_ratio`, `squeeze_backoffs_total`, `squeeze_refaulted_bytes_total`, `squeeze_refault_ratio`, `squeeze_hold_off_intervals` (steps left before it squeezes again), `squeeze_refault_backoffs_in_a_row`. If `squeeze_reclaimed_bytes_total` keeps growing while `squeeze_memory_current_bytes` doesn't go down, the container is reloading what was freed.
 
 ---
 
@@ -621,7 +637,7 @@ What a container's memory looks like over time:
 1. **Find containers.** Every 30 s it asks Docker for containers labelled `squeeze.enabled=true`, and finds each one's cgroup (the kernel's per-container memory accounting).
 2. **Measure waiting.** The kernel counts how long a container's processes waited for memory (`memory.pressure`, called PSI). While docker-squeeze only takes unused memory, that stays at zero.
 3. **Free a little.** Writing a number to `memory.reclaim` asks the kernel to free that many bytes from the container, least recently used first. It's a one-time request, not a limit: the app can always take the memory back.
-4. **Back off.** If the waiting time goes over the target (0.1% of the time), it stops and waits 10 steps (60 s) before trying again. It also backs off when half of what it freed in the last 5 minutes came back (`workingset_refault_*` in `memory.stat`): pages that return from zram or a warm disk cache can come back too fast to register as waiting, so the pressure signal alone would keep freeing the same memory. Each container settles at what it really uses, and follows that as the load changes.
+4. **Back off.** If the waiting time goes over the target (0.1% of the time), it stops and waits 10 steps (60 s) before trying again. It also backs off when half of what it freed in the last 30 minutes came back (`workingset_refault_*` in `memory.stat`): pages that return from zram or a warm disk cache can come back too fast to register as waiting, so the pressure signal alone would keep freeing the same memory. Then it waits 30 minutes, and each time that happens again the wait doubles, up to 3 hours, so an app that reloads everything on a timer is mostly left alone. Each container settles at what it really uses, and follows that as the load changes.
 5. **Recommend limits.** Once a container has settled, its memory is a good measure of its real need. `advise` turns those samples into:
    - `mem_reservation = p95 × 1.15`
    - `mem_limit = max(highest usage, highest app memory) × 1.5`, and at least `reservation × 1.25`
@@ -641,7 +657,7 @@ What a container's memory looks like over time:
 ## 11. Caveats
 
 - At the defaults it takes 1–2 hours to reach a container's real usage. `squeeze.reclaim-ratio: "0.01"` is faster but more likely to cause short pauses.
-- An app can pause briefly. In the [benchmark](#3-benchmark-what-to-expect), the first burst of requests after squeezing an idle container was up to 3x slower, then back to normal. The default target (the app may wait for memory 0.1% of the time) is conservative, but large steps can also cause short latency spikes that the pressure measurement doesn't catch. For latency-sensitive services, use the gentle settings in [section 5](#5-which-containers-to-squeeze) or leave them out.
+- An app can pause briefly. In the [benchmark](#3-benchmark-what-to-expect), the first burst of requests after squeezing an idle container was up to 3.5x slower, then back to normal. The default target (the app may wait for memory 0.1% of the time) is conservative, but large steps can also cause short latency spikes that the pressure measurement doesn't catch. For latency-sensitive services, use the gentle settings in [section 5](#5-which-containers-to-squeeze) or leave them out.
 - Databases manage their own cache. PostgreSQL relies on page cache, so squeezing it means more disk reads. MySQL/InnoDB's buffer pool is app memory. Both work, but decide deliberately.
 - Each app needs the same memory as before; docker-squeeze frees only what it wasn't using. What you gain is room for more containers, or a smaller machine.
 - With zram or zswap, freed app memory is compressed in RAM rather than removed, so the machine gains less than the container's drop shows.

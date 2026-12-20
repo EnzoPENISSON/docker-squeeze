@@ -54,6 +54,7 @@ def cmd_run(a):
         hold_off=a.hold_off,
         refault_target=a.refault_target,
         refault_window=a.refault_window,
+        max_hold_off=a.max_hold_off,
         dry_run=a.dry_run,
     )
     store = None if a.no_record else Store(a.db)
@@ -160,8 +161,11 @@ def build_parser():
                    help="intervals to wait after a backoff before reclaiming again (default 10, 0 = off)")
     r.add_argument("--refault-target", type=float, default=0.5,
                    help="back off when this share of the freed memory comes back (refaults); default 0.5, 0 = off")
-    r.add_argument("--refault-window", type=int, default=50,
-                   help="intervals over which freed and refaulted memory are compared (default 50 = 5 min)")
+    r.add_argument("--refault-window", type=int, default=300,
+                   help="intervals over which freed and refaulted memory are compared (default 300 = 30 min)")
+    r.add_argument("--max-hold-off", type=int, default=1800,
+                   help="the hold-off doubles on each refault backoff in a row, up to this many intervals "
+                        "(default 1800 = 3 h)")
     r.add_argument("--db", default=DEFAULT_DB)
     r.add_argument("--no-record", action="store_true", help="don't store samples for the advisor")
     r.add_argument("--sample-every", type=float, default=60.0)

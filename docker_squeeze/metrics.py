@@ -40,6 +40,15 @@ def render(snapshots):
               "# TYPE squeeze_refault_ratio gauge"]
     for s in rows:
         lines.append(f"squeeze_refault_ratio{{{lbl(s)}}} {s.get('refault_ratio', 0.0):.4f}")
+    lines += ["# HELP squeeze_hold_off_intervals intervals left before reclaiming again",
+              "# TYPE squeeze_hold_off_intervals gauge"]
+    for s in rows:
+        lines.append(f"squeeze_hold_off_intervals{{{lbl(s)}}} {s.get('hold', 0)}")
+    lines += ["# HELP squeeze_refault_backoffs_in_a_row refault backoffs since squeezing last ran clean; "
+              "each one doubles the hold-off",
+              "# TYPE squeeze_refault_backoffs_in_a_row gauge"]
+    for s in rows:
+        lines.append(f"squeeze_refault_backoffs_in_a_row{{{lbl(s)}}} {s.get('strikes', 0)}")
     return "\n".join(lines) + "\n"
 
 
