@@ -30,7 +30,7 @@ volumes:
 # Then opt containers in by adding a label to them (in their own compose files):
 #
 #   services:
-#     media-server:
+#     myapp:
 #       labels:
 #         squeeze.enabled: "true"
 #

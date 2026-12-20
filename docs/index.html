@@ -178,7 +178,7 @@
 
 <section id="start"><div class="wrap">
   <h2>Quick start</h2>
-  <p class="sub">You need a Linux host or NAS with Docker, cgroup v2 and kernel 5.19 or newer, such as Debian 12+, Ubuntu 22.04+, TrueNAS SCALE, NAS or Docker Desktop.</p>
+  <p class="sub">You need a Linux host or NAS with Docker, cgroup v2 and kernel 5.19 or newer, such as Debian 12+, Ubuntu 22.04+, TrueNAS SCALE or Docker Desktop.</p>
   <ol class="steps">
     <li><h3>Check the machine</h3>
       <pre><code>stat -fc %T /sys/fs/cgroup     # must print: cgroup2fs
@@ -228,15 +228,15 @@ sudo docker logs docker-squeeze 2>&amp;1 | grep "squeezing ("</code></pre></li>
   <p class="sub">Containers that sit idle a lot and hold big caches gain the most. Leave alone the ones every request passes through.</p>
   <div class="grid2">
     <div class="pick"><h3>Good candidates</h3><ul>
-      <li>Background and scheduled apps <span class="tag">(sync-app, sync-app, sync-app…)</span></li>
-      <li>Headless browsers and scrapers <span class="tag">(browser-app, browserless…)</span></li>
-      <li>Media servers when idle <span class="tag">(media-server, Plex, Immich)</span></li>
+      <li>Background and scheduled apps <span class="tag">(download managers, sync jobs…)</span></li>
+      <li>Headless browsers and scrapers <span class="tag">(browser automation…)</span></li>
+      <li>Media and photo servers when idle</li>
       <li>Dashboards and admin UIs <span class="tag">(Grafana, Portainer)</span></li>
       <li>Dev and test stacks</li></ul></div>
     <div class="pick"><h3>Leave out</h3><ul>
-      <li>DNS <span class="tag">(dns-server, Pi-hole)</span></li>
-      <li>Reverse proxies <span class="tag">(reverse-proxy, Traefik, Caddy)</span></li>
-      <li>VPNs and tunnels <span class="tag">(vpn-client, WireGuard, Tailscale, cloudflared)</span></li>
+      <li>DNS servers</li>
+      <li>Reverse proxies</li>
+      <li>VPNs and tunnels</li>
       <li>Databases behind busy apps, unless given a <code>squeeze.min-memory</code></li>
       <li>Tiny containers: nothing to gain</li></ul></div>
   </div>

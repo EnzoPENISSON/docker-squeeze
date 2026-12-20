@@ -78,7 +78,7 @@ class SimCgroup(Cgroup):
 
 
 class PeriodicCgroup(SimCgroup):
-    """An app (like the sync apps' RSS sync) that is idle between tasks but touches all
+    """An app (like a scheduled sync job) that is idle between tasks but touches all
     its memory every `period` ticks: everything reclaimed since the last task comes
     back at once, from zram or a warm disk cache, without any PSI stall."""
 

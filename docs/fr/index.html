@@ -179,7 +179,7 @@
 
 <section id="start"><div class="wrap">
   <h2>Démarrage rapide</h2>
-  <p class="sub">Il vous faut un serveur Linux ou un NAS avec Docker, cgroup v2 et un noyau 5.19 ou plus récent, par exemple Debian 12+, Ubuntu 22.04+, TrueNAS SCALE, NAS ou Docker Desktop.</p>
+  <p class="sub">Il vous faut un serveur Linux ou un NAS avec Docker, cgroup v2 et un noyau 5.19 ou plus récent, par exemple Debian 12+, Ubuntu 22.04+, TrueNAS SCALE ou Docker Desktop.</p>
   <ol class="steps">
     <li><h3>Vérifier la machine</h3>
       <pre><code>stat -fc %T /sys/fs/cgroup     # doit afficher : cgroup2fs
@@ -229,15 +229,15 @@ sudo docker logs docker-squeeze 2>&amp;1 | grep "squeezing ("</code></pre></li>
   <p class="sub">Les conteneurs souvent inactifs qui gardent de gros caches y gagnent le plus. Laissez tranquilles ceux par lesquels passe chaque requête.</p>
   <div class="grid2">
     <div class="pick"><h3>Bons candidats</h3><ul>
-      <li>Applis de fond et tâches planifiées <span class="tag">(sync-app, sync-app, sync-app…)</span></li>
-      <li>Navigateurs sans interface et scrapers <span class="tag">(browser-app, browserless…)</span></li>
-      <li>Serveurs multimédias au repos <span class="tag">(media-server, Plex, Immich)</span></li>
+      <li>Applis de fond et tâches planifiées <span class="tag">(gestionnaires de téléchargement, synchronisations…)</span></li>
+      <li>Navigateurs sans interface et scrapers <span class="tag">(automatisation de navigateur…)</span></li>
+      <li>Serveurs multimédias et photo au repos</li>
       <li>Tableaux de bord et interfaces d'admin <span class="tag">(Grafana, Portainer)</span></li>
       <li>Environnements de dev et de test</li></ul></div>
     <div class="pick"><h3>À laisser de côté</h3><ul>
-      <li>DNS <span class="tag">(dns-server, Pi-hole)</span></li>
-      <li>Proxys inverses <span class="tag">(reverse-proxy, Traefik, Caddy)</span></li>
-      <li>VPN et tunnels <span class="tag">(vpn-client, WireGuard, Tailscale, cloudflared)</span></li>
+      <li>Serveurs DNS</li>
+      <li>Proxys inverses</li>
+      <li>VPN et tunnels</li>
       <li>Bases de données derrière des applis chargées, sauf avec un <code>squeeze.min-memory</code></li>
       <li>Petits conteneurs : rien à gagner</li></ul></div>
   </div>

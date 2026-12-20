@@ -123,7 +123,7 @@ class ContainerController:
         self.refault_ratio = None
         self.refaulted_total = 0
         # Refault backoffs in a row. Seen on the NAS with a 5-min window: apps that touch
-        # all their memory every 15+ min (sync RSS syncs, a headless browser) freed 9 GB
+        # all their memory every 15+ min (scheduled syncs, a headless browser) freed 9 GB
         # in a day and loaded it all back, backing off and resuming ~4000 times. Each
         # refault backoff doubles the next hold-off (up to max_hold_off), so a container
         # that keeps reloading is left alone for hours. Reset after a full window of

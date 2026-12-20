@@ -4,7 +4,7 @@
 # The app (python, labelled squeeze.enabled=true) holds:
 #   - a hot set (HOT_MB of heap) touched every second   -> must never get slower
 #   - a periodic set (PERIODIC_MB of heap + FILE_MB of file cache) touched every
-#     PERIOD seconds, like the sync apps' RSS sync: idle between tasks, then all used
+#     PERIOD seconds, like an app that syncs on a schedule: idle between tasks, then all used
 # and prints how long each pass took. Each phase starts a fresh app and runs
 # PHASE_MIN minutes: no squeezer, then each image in SQ_IMAGES.
 #

@@ -65,7 +65,7 @@ cat /proc/swaps                # shows your swap (see below)
 | `cat /proc/swaps` shows lines under the header | ✅ Swap is on: both page cache and app memory (heaps) can be freed. |
 | `cat /proc/swaps` shows only the header | ⚠️ No swap: only page cache can be freed. App memory stays where it is. |
 
-Tested: NAS (kernel 6.18), Docker Desktop on Windows ([see below](#docker-desktop-windows--macos)). Should work (cgroup v2 and a recent kernel by default): Debian 12+, Ubuntu 22.04+, Fedora, RHEL 9, TrueNAS SCALE, Unraid 7.
+Tested: a NAS (kernel 6.18), Docker Desktop on Windows ([see below](#docker-desktop-windows--macos)). Should work (cgroup v2 and a recent kernel by default): Debian 12+, Ubuntu 22.04+, Fedora, RHEL 9, TrueNAS SCALE, Unraid 7.
 
 `swapon --show` gives the same information, but on many systems only root can run it (`sudo swapon --show`).
 
@@ -343,7 +343,7 @@ So squeeze services that can afford a slower first request after sitting idle, s
 
 ### Latency while squeezing
 
-The tests above measure before and after. [`bench/latency.sh`](bench/latency.sh) measures an app **while** it is being squeezed (same machine and settings). The app keeps a 50 MB hot set that it touches every second, plus 250 MB of heap and a 100 MB file that it reads every 3 minutes and leaves alone in between, like the sync apps' RSS sync.
+The tests above measure before and after. [`bench/latency.sh`](bench/latency.sh) measures an app **while** it is being squeezed (same machine and settings). The app keeps a 50 MB hot set that it touches every second, plus 250 MB of heap and a 100 MB file that it reads every 3 minutes and leaves alone in between, like apps that sync on a schedule.
 
 | | No docker-squeeze (20 min) | 0.3.0 (20 min) | 0.4.0 (30 min) |
 |---|---|---|---|
@@ -397,9 +397,9 @@ Good candidates are idle most of the time, or read lots of files:
 
 | Kind | Examples | Why |
 |---|---|---|
-| Background / scheduled apps | sync-app, sync-app, sync-app, sync-app, sync-app | idle between syncs, large .NET heaps |
-| Headless browsers, scrapers | browser-app, browser-app, browserless | large page cache of browser files |
-| Media servers when idle | media-server, Plex, Immich | big caches from scans and thumbnails |
+| Background / scheduled apps | download managers, indexers, sync jobs | idle between syncs, large heaps |
+| Headless browsers, scrapers | browser automation, scrapers | large page cache of browser files |
+| Media and photo servers when idle | media libraries, photo galleries | big caches from scans and thumbnails |
 | Dashboards, admin UIs | Grafana, Portainer, Home Assistant add-ons | used now and then |
 | Dev / test stacks | anything you start and forget | |
 
@@ -407,9 +407,9 @@ Leave out containers that every request goes through. A short pause there is fel
 
 | Kind | Examples |
 |---|---|
-| DNS | dns-server, Pi-hole, Unbound |
-| Reverse proxies | reverse-proxy, Traefik, Caddy |
-| VPN / tunnels / remote access | vpn-client, WireGuard, Tailscale, tunnel, cloudflared |
+| DNS | ad-blocking DNS, resolvers |
+| Reverse proxies | the proxy in front of your apps |
+| VPN / tunnels / remote access | VPN clients, mesh VPNs, tunnels |
 | Databases behind busy apps | PostgreSQL, MySQL, Redis (or use the gentle settings below) |
 | Tiny containers | anything under ~30 MB: nothing to gain |
 
